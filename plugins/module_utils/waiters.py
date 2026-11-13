@@ -210,6 +210,64 @@ feature_group_data = {
     },
 }
 
+# botocore ships no inference-component waiters. DescribeInferenceComponent reports a missing component as a
+# ValidationException ("Could not find ...", confirmed live); an error acceptor matches by code only, so any
+# ValidationException is treated as "gone".
+inference_component_data = {
+    "version": 2,
+    "waiters": {
+        "InferenceComponentInService": {
+            "description": "Wait until a SageMaker inference component is InService",
+            "delay": 15,
+            "maxAttempts": 40,
+            "operation": "DescribeInferenceComponent",
+            "acceptors": [
+                {
+                    "matcher": "path",
+                    "argument": "InferenceComponentStatus",
+                    "expected": "InService",
+                    "state": "success",
+                },
+                {"matcher": "path", "argument": "InferenceComponentStatus", "expected": "Failed", "state": "failure"},
+                {"matcher": "path", "argument": "InferenceComponentStatus", "expected": "Deleting", "state": "failure"},
+                {"matcher": "error", "expected": "ValidationException", "state": "failure"},
+                {"matcher": "error", "expected": "ThrottlingException", "state": "retry"},
+            ],
+        },
+        "InferenceComponentDeleted": {
+            "description": "Wait until a SageMaker inference component is deleted",
+            "delay": 15,
+            "maxAttempts": 40,
+            "operation": "DescribeInferenceComponent",
+            "acceptors": [
+                {"matcher": "error", "expected": "ValidationException", "state": "success"},
+                {"matcher": "path", "argument": "InferenceComponentStatus", "expected": "Failed", "state": "failure"},
+                {"matcher": "error", "expected": "ThrottlingException", "state": "retry"},
+            ],
+        },
+        # Used before deleting a component that is still Creating or Updating: InService and Failed are the
+        # statuses it can be deleted from.
+        "InferenceComponentSettled": {
+            "description": "Wait until a SageMaker inference component is InService, Failed or gone",
+            "delay": 15,
+            "maxAttempts": 40,
+            "operation": "DescribeInferenceComponent",
+            "acceptors": [
+                {
+                    "matcher": "path",
+                    "argument": "InferenceComponentStatus",
+                    "expected": "InService",
+                    "state": "success",
+                },
+                {"matcher": "path", "argument": "InferenceComponentStatus", "expected": "Failed", "state": "success"},
+                {"matcher": "error", "expected": "ValidationException", "state": "success"},
+                {"matcher": "path", "argument": "InferenceComponentStatus", "expected": "Deleting", "state": "failure"},
+                {"matcher": "error", "expected": "ThrottlingException", "state": "retry"},
+            ],
+        },
+    },
+}
+
 
 def model_package_group_model(name: str) -> Any:
     return core_waiter.WaiterModel(waiter_config=model_package_group_data).get_waiter(name)
@@ -229,6 +287,10 @@ def space_model(name: str) -> Any:
 
 def feature_group_model(name: str) -> Any:
     return core_waiter.WaiterModel(waiter_config=feature_group_data).get_waiter(name)
+
+
+def inference_component_model(name: str) -> Any:
+    return core_waiter.WaiterModel(waiter_config=inference_component_data).get_waiter(name)
 
 
 waiters_by_name = {
@@ -303,6 +365,30 @@ waiters_by_name = {
         "feature_group_updated",
         feature_group_model("FeatureGroupUpdated"),
         core_waiter.NormalizedOperationMethod(sagemaker.describe_feature_group),
+    ),
+    (
+        "SageMaker",
+        "inference_component_in_service",
+    ): lambda sagemaker: core_waiter.Waiter(
+        "inference_component_in_service",
+        inference_component_model("InferenceComponentInService"),
+        core_waiter.NormalizedOperationMethod(sagemaker.describe_inference_component),
+    ),
+    (
+        "SageMaker",
+        "inference_component_deleted",
+    ): lambda sagemaker: core_waiter.Waiter(
+        "inference_component_deleted",
+        inference_component_model("InferenceComponentDeleted"),
+        core_waiter.NormalizedOperationMethod(sagemaker.describe_inference_component),
+    ),
+    (
+        "SageMaker",
+        "inference_component_settled",
+    ): lambda sagemaker: core_waiter.Waiter(
+        "inference_component_settled",
+        inference_component_model("InferenceComponentSettled"),
+        core_waiter.NormalizedOperationMethod(sagemaker.describe_inference_component),
     ),
 }
 
