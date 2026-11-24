@@ -1,0 +1,427 @@
+---
+# 1. Missing project is non-fatal
+- name: Look up a project that does not exist
+  amazon.ai.sagemaker_project_info:
+    project_name: "{{ project_name }}"
+  register: missing_info
+
+- name: Assert the missing lookup returns an empty list
+  ansible.builtin.assert:
+    that:
+      - not missing_info.changed
+      - missing_info.projects == []
+
+- name: Delete a project that does not exist in check mode
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    state: absent
+  check_mode: true
+  register: missing_delete_check
+
+- name: Delete a project that does not exist
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    state: absent
+  register: missing_delete
+
+- name: Assert deleting a missing project is a no-op
+  ansible.builtin.assert:
+    that:
+      - not missing_delete_check.changed
+      - not missing_delete.changed
+      - missing_delete.project == {}
+
+# 2. Failure paths
+- name: Set both provisioning options
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+    template_providers:
+      - cfn_template_provider:
+          template_name: tmpl
+          template_url: "https://example.invalid/t.yml"
+  ignore_errors: true
+  register: fail_both
+
+- name: Pass two template providers
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    template_providers:
+      - cfn_template_provider:
+          template_name: tmpl-a
+          template_url: "https://example.invalid/a.yml"
+      - cfn_template_provider:
+          template_name: tmpl-b
+          template_url: "https://example.invalid/b.yml"
+  ignore_errors: true
+  register: fail_two
+
+- name: Omit product_id
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    service_catalog_provisioning_details:
+      provisioning_artifact_id: "{{ project_artifact_v1 }}"
+  ignore_errors: true
+  register: fail_no_product
+
+- name: Create a project with no provisioning option
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+  ignore_errors: true
+  register: fail_no_provider
+
+- name: Assert the failure paths
+  ansible.builtin.assert:
+    that:
+      - fail_both is failed
+      - "'mutually exclusive' in fail_both.msg"
+      - fail_two is failed
+      - "'exactly one entry' in fail_two.msg"
+      - fail_no_product is failed
+      - "'product_id' in fail_no_product.msg"
+      - fail_no_provider is failed
+      - "'requires one of service_catalog_provisioning_details or template_providers' in fail_no_provider.msg"
+
+# 3. Create
+- name: Create project in check mode
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v1 }}"
+      provisioning_parameters:
+        - key: ProjectNote
+          value: initial
+    tags: "{{ project_tags }}"
+  check_mode: true
+  register: create_check
+
+- name: Confirm check mode did not create the project
+  amazon.ai.sagemaker_project_info:
+    project_name: "{{ project_name }}"
+  register: create_check_info
+
+- name: Assert create check mode
+  ansible.builtin.assert:
+    that:
+      - create_check.changed
+      - "create_check.msg.startswith('Check mode: would have ')"
+      - create_check_info.projects == []
+
+- name: Create project
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v1 }}"
+      provisioning_parameters:
+        - key: ProjectNote
+          value: initial
+    tags: "{{ project_tags }}"
+  register: create_result
+
+- name: Assert project created
+  ansible.builtin.assert:
+    that:
+      - create_result.changed
+      - create_result.project.project_name == project_name
+      - create_result.project.project_status == 'CreateCompleted'
+      - create_result.project.project_description == project_description
+      - create_result.project.tags == project_tags
+
+- name: Create project again
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v1 }}"
+      provisioning_parameters:
+        - key: ProjectNote
+          value: initial
+    tags: "{{ project_tags }}"
+  register: create_again
+
+- name: Assert create is idempotent
+  ansible.builtin.assert:
+    that:
+      - not create_again.changed
+      - "'already up to date' in create_again.msg"
+      - create_again.project.project_arn == create_result.project.project_arn
+
+- name: Look up the created project
+  amazon.ai.sagemaker_project_info:
+    project_name: "{{ project_name }}"
+  register: create_info
+
+- name: Assert real state
+  ansible.builtin.assert:
+    that:
+      - create_info.projects | length == 1
+      - create_info.projects[0].project_arn == create_result.project.project_arn
+      - create_info.projects[0].project_status == 'CreateCompleted'
+      - create_info.projects[0].tags == project_tags
+      - create_info.projects[0].service_catalog_provisioning_details.product_id == project_product_id
+      - create_info.projects[0].service_catalog_provisioning_details.provisioning_artifact_id == project_artifact_v1
+
+# 4. Update in place
+- name: Update project in check mode
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description_updated }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v2 }}"
+      provisioning_parameters:
+        - key: ProjectNote
+          value: updated
+    tags: "{{ project_tags_updated }}"
+  check_mode: true
+  register: update_check
+
+- name: Assert update check mode
+  ansible.builtin.assert:
+    that:
+      - update_check.changed
+      - "update_check.msg.startswith('Check mode: would have ')"
+
+- name: Update project
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description_updated }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v2 }}"
+      provisioning_parameters:
+        - key: ProjectNote
+          value: updated
+    tags: "{{ project_tags_updated }}"
+  register: update_result
+
+- name: Update project again
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description_updated }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v2 }}"
+      provisioning_parameters:
+        - key: ProjectNote
+          value: updated
+    tags: "{{ project_tags_updated }}"
+  register: update_again
+
+- name: Look up the updated project
+  amazon.ai.sagemaker_project_info:
+    project_name: "{{ project_name }}"
+  register: update_info
+
+- name: Assert in-place update
+  ansible.builtin.assert:
+    that:
+      - update_result.changed
+      - not update_again.changed
+      - "'already up to date' in update_again.msg"
+      - update_info.projects | length == 1
+      - update_info.projects[0].project_arn == create_result.project.project_arn
+      - update_info.projects[0].project_status == 'UpdateCompleted'
+      - update_info.projects[0].project_description == project_description_updated
+      - update_info.projects[0].tags == project_tags_updated
+      - update_info.projects[0].service_catalog_provisioning_details.provisioning_artifact_id == project_artifact_v2
+
+# 5. Tags only
+- name: Change tags only in check mode
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description_updated }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v2 }}"
+      provisioning_parameters:
+        - key: ProjectNote
+          value: updated
+    tags:
+      Environment: integration
+  check_mode: true
+  register: tags_check
+
+- name: Change tags only
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description_updated }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v2 }}"
+      provisioning_parameters:
+        - key: ProjectNote
+          value: updated
+    tags:
+      Environment: integration
+  register: tags_result
+
+- name: Change tags only again
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description_updated }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v2 }}"
+      provisioning_parameters:
+        - key: ProjectNote
+          value: updated
+    tags:
+      Environment: integration
+  register: tags_again
+
+- name: Assert tags-only change
+  ansible.builtin.assert:
+    that:
+      - tags_check.changed
+      - "tags_check.msg.startswith('Check mode: would have ')"
+      - tags_result.changed
+      - "tags_result.project.tags == {'Environment': 'integration'}"
+      - not tags_again.changed
+
+# 6. Create-only change
+- name: Change product_id on an existing project
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    project_description: "{{ project_description_updated }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_other_product_id }}"
+    tags:
+      Environment: integration
+  ignore_errors: true
+  register: create_only
+
+- name: Look up the project after the failed change
+  amazon.ai.sagemaker_project_info:
+    project_name: "{{ project_name }}"
+  register: create_only_info
+
+- name: Assert create-only change failed and nothing changed
+  ansible.builtin.assert:
+    that:
+      - create_only is failed
+      - "'product_id' in create_only.msg"
+      - create_only_info.projects[0].service_catalog_provisioning_details.product_id == project_product_id
+
+# 7 and 8. Second project with wait false, info filters
+- name: Create secondary project without waiting
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_secondary_name }}"
+    service_catalog_provisioning_details:
+      product_id: "{{ project_product_id }}"
+      provisioning_artifact_id: "{{ project_artifact_v1 }}"
+    wait: false
+  register: secondary_create
+
+- name: Wait for the secondary project through info
+  amazon.ai.sagemaker_project_info:
+    project_name: "{{ project_secondary_name }}"
+  register: secondary_info
+  until: secondary_info.projects | length == 1 and secondary_info.projects[0].project_status == 'CreateCompleted'
+  retries: 60
+  delay: 20
+
+- name: List projects by name filter ascending
+  amazon.ai.sagemaker_project_info:
+    name_contains: "{{ project_test_id }}"
+    sort_by: Name
+    sort_order: Ascending
+  register: list_asc
+
+- name: List projects by name filter descending
+  amazon.ai.sagemaker_project_info:
+    name_contains: "{{ project_test_id }}"
+    sort_by: Name
+    sort_order: Descending
+  register: list_desc
+
+- name: List projects created after a past date
+  amazon.ai.sagemaker_project_info:
+    name_contains: "{{ project_test_id }}"
+    creation_time_after: "2020-01-01T00:00:00Z"
+  register: list_after
+
+- name: List projects created before a past date
+  amazon.ai.sagemaker_project_info:
+    name_contains: "{{ project_test_id }}"
+    creation_time_before: "2020-01-01T00:00:00Z"
+  register: list_before
+
+- name: Use an invalid timestamp
+  amazon.ai.sagemaker_project_info:
+    creation_time_after: not-a-date
+  ignore_errors: true
+  register: list_invalid
+
+- name: Assert the info filters
+  ansible.builtin.assert:
+    that:
+      - secondary_create.changed
+      - list_asc.projects | map(attribute='project_name') | list == [project_name, project_secondary_name]
+      - list_desc.projects | map(attribute='project_name') | list == [project_secondary_name, project_name]
+      - list_after.projects | length == 2
+      - list_before.projects == []
+      - list_invalid is failed
+
+# 9. Delete
+- name: Delete secondary project without waiting
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_secondary_name }}"
+    state: absent
+    wait: false
+  register: secondary_delete
+
+- name: Wait for the secondary project to disappear
+  amazon.ai.sagemaker_project_info:
+    project_name: "{{ project_secondary_name }}"
+  register: secondary_gone
+  until: secondary_gone.projects == []
+  retries: 60
+  delay: 20
+
+- name: Delete project in check mode
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    state: absent
+  check_mode: true
+  register: delete_check
+
+- name: Confirm check mode kept the project
+  amazon.ai.sagemaker_project_info:
+    project_name: "{{ project_name }}"
+  register: delete_check_info
+
+- name: Delete project
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    state: absent
+  register: delete_result
+
+- name: Delete project again
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    state: absent
+  register: delete_again
+
+- name: Look up the deleted project
+  amazon.ai.sagemaker_project_info:
+    project_name: "{{ project_name }}"
+  register: delete_info
+
+- name: Assert delete
+  ansible.builtin.assert:
+    that:
+      - secondary_delete.changed
+      - delete_check.changed
+      - "delete_check.msg.startswith('Check mode: would have ')"
+      - delete_check_info.projects | length == 1
+      - delete_result.changed
+      - not delete_again.changed
+      - delete_again.project == {}
+      - delete_info.projects == []

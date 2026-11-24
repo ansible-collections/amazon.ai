@@ -1,0 +1,41 @@
+---
+- name: Delete secondary test Project
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_secondary_name }}"
+    state: absent
+  ignore_errors: true
+
+- name: Delete test Project
+  amazon.ai.sagemaker_project:
+    project_name: "{{ project_name }}"
+    state: absent
+  ignore_errors: true
+
+- name: Delete the Service Catalog stack
+  amazon.aws.cloudformation:
+    stack_name: "{{ project_catalog_stack_name }}"
+    state: absent
+  ignore_errors: true
+
+- name: Delete the launch role
+  amazon.aws.iam_role:
+    name: "{{ project_role_name }}"
+    state: absent
+  ignore_errors: true
+
+- name: Delete the product templates
+  amazon.aws.s3_object:
+    bucket: "{{ project_bucket_name }}"
+    object: "{{ item }}"
+    mode: delobj
+  loop:
+    - "{{ project_template_v1_key }}"
+    - "{{ project_template_v2_key }}"
+  ignore_errors: true
+
+- name: Delete the S3 bucket
+  amazon.aws.s3_bucket:
+    name: "{{ project_bucket_name }}"
+    state: absent
+    force: true
+  ignore_errors: true
