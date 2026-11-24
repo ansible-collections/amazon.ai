@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 import botocore.session
 import pytest
+from ansible_collections.amazon.ai.plugins.module_utils import sagemaker as sagemaker_utils
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import USER_SETTINGS_OPTIONS
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import USER_SETTINGS_REQUEST_RENAMES
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import USER_SETTINGS_RESPONSE_RENAMES
@@ -87,6 +88,7 @@ from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import wait_fo
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import wait_for_model_package_status
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import wait_for_training_job
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import wait_for_training_job_deletion
+from ansible_collections.amazon.ai.plugins.modules import sagemaker_project as sagemaker_project_module
 from ansible_collections.amazon.ai.plugins.modules.sagemaker_model_package import _ensure_absent
 from ansible_collections.amazon.ai.plugins.modules.sagemaker_model_package import _ensure_present
 from ansible_collections.amazon.ai.plugins.modules.sagemaker_model_package import _validate_model_package_create_params
@@ -4414,3 +4416,114 @@ def test_delete_feature_group_that_vanished_between_describe_and_delete_returns_
         deleted = sagemaker.delete_feature_group(client, module, {"FeatureGroupName": "fg"})
     assert deleted is False
     wait.assert_not_called()
+
+
+def _project_missing_error(operation):
+    return ClientError(
+        {"Error": {"Code": "ValidationException", "Message": "Project p does not exist."}},
+        operation,
+    )
+
+
+def _project_module(check_mode=False, **overrides):
+    module = MagicMock()
+    module.check_mode = check_mode
+    module.params = {
+        "project_name": "p",
+        "state": "present",
+        "service_catalog_provisioning_details": None,
+        "template_providers": None,
+        "tags": None,
+        "wait": True,
+        "wait_timeout": 600,
+    }
+    module.params.update(overrides)
+    module.fail_json.side_effect = ModuleFailure
+    module.fail_json_aws.side_effect = ModuleFailure
+    module.exit_json.side_effect = SystemExit
+    return module
+
+
+def test_describe_project_returns_none_on_missing_project_validation_exception():
+    client = MagicMock()
+    client.describe_project.side_effect = _project_missing_error("DescribeProject")
+
+    assert sagemaker_utils.describe_project(client, "p") is None
+
+
+def test_describe_project_reraises_other_validation_exception():
+    client = MagicMock()
+    client.describe_project.side_effect = _client_error("ValidationException", "DescribeProject")
+
+    with pytest.raises(ClientError):
+        sagemaker_utils.describe_project(client, "p")
+
+
+def test_delete_project_reports_unchanged_when_project_is_missing():
+    client = MagicMock()
+    client.delete_project.side_effect = _project_missing_error("DeleteProject")
+
+    changed, msg = sagemaker_utils.delete_project(client, _project_module())
+
+    assert changed is False
+    assert msg == "Project p does not exist."
+
+
+def test_delete_project_fails_on_other_validation_exception():
+    client = MagicMock()
+    client.delete_project.side_effect = _client_error("ValidationException", "DeleteProject")
+    module = _project_module()
+
+    with pytest.raises(ModuleFailure):
+        sagemaker_utils.delete_project(client, module)
+    module.fail_json_aws.assert_called_once()
+
+
+def test_update_project_fails_cleanly_when_project_is_missing():
+    client = MagicMock()
+    client.update_project.side_effect = _project_missing_error("UpdateProject")
+    module = _project_module()
+
+    with pytest.raises(ModuleFailure):
+        sagemaker_utils.update_project(client, module, {"ProjectDescription": "new"})
+    assert "does not exist" in module.fail_json.call_args.kwargs["msg"]
+
+
+@pytest.mark.parametrize("status,fails", [("DeleteCompleted", False), ("CreateCompleted", True)])
+def test_wait_for_project_status_treats_missing_project_as_deleted(status, fails):
+    error = WaiterError(
+        name="Project",
+        reason="An error occurred (ValidationException): Project p does not exist.",
+        last_response={"Error": {"Code": "ValidationException", "Message": "Project p does not exist."}},
+    )
+    module = _project_module()
+    target = sagemaker_utils.ProjectStatus(status)
+
+    with patch.object(sagemaker_utils, "get_waiter") as get_waiter:
+        get_waiter.return_value.wait.side_effect = error
+        if fails:
+            with pytest.raises(ModuleFailure):
+                sagemaker_utils.wait_for_project_status(MagicMock(), module, "p", target)
+        else:
+            sagemaker_utils.wait_for_project_status(MagicMock(), module, "p", target)
+
+
+def test_project_present_requires_a_provider_on_create():
+    module = _project_module(check_mode=True)
+    client = MagicMock()
+
+    with pytest.raises(ModuleFailure):
+        sagemaker_project_module._present(client, module, None)
+    assert "requires one of" in module.fail_json.call_args.kwargs["msg"]
+
+
+@pytest.mark.parametrize("status", ["Pending", "CreateInProgress", "UpdateInProgress"])
+def test_project_status_check_reports_delete_in_check_mode(status):
+    module = _project_module(check_mode=True, state="absent")
+    project = {"ProjectName": "p", "ProjectArn": "arn:p", "ProjectStatus": status}
+
+    with pytest.raises(SystemExit):
+        sagemaker_project_module._project_status_check(MagicMock(), module, project)
+    result = module.exit_json.call_args.kwargs
+    assert result["changed"] is True
+    assert result["msg"] == "Check mode: would have deleted Project p."

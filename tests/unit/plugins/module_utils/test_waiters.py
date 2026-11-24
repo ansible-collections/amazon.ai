@@ -170,3 +170,56 @@ def test_wait_for_space_status_uses_timeout(mock_get_waiter):
         SpaceName="example-space",
         WaiterConfig={"Delay": 15, "MaxAttempts": 2},
     )
+
+
+def _project_response(status):
+    return {
+        "ProjectArn": "arn:aws:sagemaker:us-east-1:123456789012:project/p",
+        "ProjectName": "p",
+        "ProjectId": "p-1",
+        "CreationTime": "2024-01-01T00:00:00Z",
+        "ProjectStatus": status,
+        "ServiceCatalogProvisioningDetails": {"ProductId": "prod-1"},
+    }
+
+
+@pytest.mark.parametrize(
+    "waiter_name,status",
+    [
+        ("project_created", "CreateCompleted"),
+        ("project_updated", "UpdateCompleted"),
+        ("project_deleted", "DeleteCompleted"),
+    ],
+)
+def test_project_waiters_succeed_on_target_status(waiter_name, status):
+    client = _sagemaker_client()
+    with Stubber(client) as stubber:
+        stubber.add_response("describe_project", _project_response(status))
+        waiter = get_waiter(type("SageMaker", (), {"describe_project": client.describe_project})(), waiter_name)
+        waiter.wait(ProjectName="p", WaiterConfig={"Delay": 0, "MaxAttempts": 1})
+
+
+def test_project_deleted_waiter_succeeds_on_missing_project():
+    client = _sagemaker_client()
+    with Stubber(client) as stubber:
+        stubber.add_client_error("describe_project", service_error_code="ResourceNotFound")
+        waiter = get_waiter(type("SageMaker", (), {"describe_project": client.describe_project})(), "project_deleted")
+        waiter.wait(ProjectName="p", WaiterConfig={"Delay": 0, "MaxAttempts": 1})
+
+
+def test_project_deleted_waiter_does_not_accept_validation_exception():
+    client = _sagemaker_client()
+    with Stubber(client) as stubber:
+        stubber.add_client_error("describe_project", service_error_code="ValidationException")
+        waiter = get_waiter(type("SageMaker", (), {"describe_project": client.describe_project})(), "project_deleted")
+        with pytest.raises(WaiterError):
+            waiter.wait(ProjectName="p", WaiterConfig={"Delay": 0, "MaxAttempts": 1})
+
+
+def test_project_created_waiter_fails_on_create_failed():
+    client = _sagemaker_client()
+    with Stubber(client) as stubber:
+        stubber.add_response("describe_project", _project_response("CreateFailed"))
+        waiter = get_waiter(type("SageMaker", (), {"describe_project": client.describe_project})(), "project_created")
+        with pytest.raises(WaiterError):
+            waiter.wait(ProjectName="p", WaiterConfig={"Delay": 0, "MaxAttempts": 1})
