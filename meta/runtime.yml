@@ -14,6 +14,8 @@ action_groups:
     - nova_act_model_info
     - nova_act_workflow_definition
     - nova_act_workflow_definition_info
+    - s3_vector_bucket
+    - s3_vector_bucket_info
     - sagemaker_app_image_config
     - sagemaker_app_image_config_info
     - sagemaker_code_repository

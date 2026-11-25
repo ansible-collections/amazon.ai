@@ -527,3 +527,11 @@ def feature_group_properties_to_update(existing: Dict[str, Any], desired: Dict[s
         if throughput_config:
             properties_to_update["throughput_config"] = throughput_config
     return properties_to_update
+
+
+def get_vector_bucket_snake_dict(bucket: Dict[str, Any], tags: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Convert a vector bucket description to snake_case, adding tags (never case-converted) when given."""
+    result = camel_dict_to_snake_dict(bucket)
+    if tags is not None:
+        result["tags"] = tags
+    return result

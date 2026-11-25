@@ -17,6 +17,7 @@ from ansible_collections.amazon.ai.plugins.module_utils.utils import feature_gro
 from ansible_collections.amazon.ai.plugins.module_utils.utils import feature_group_properties_to_update
 from ansible_collections.amazon.ai.plugins.module_utils.utils import feature_group_status_decision
 from ansible_collections.amazon.ai.plugins.module_utils.utils import feature_group_wait_timeout
+from ansible_collections.amazon.ai.plugins.module_utils.utils import get_vector_bucket_snake_dict
 from ansible_collections.amazon.ai.plugins.module_utils.utils import merge_data
 from ansible_collections.amazon.ai.plugins.module_utils.utils import normalize_url
 from ansible_collections.amazon.ai.plugins.module_utils.utils import snake_dict_to_camel_dict_keeping
@@ -689,3 +690,20 @@ def test_feature_group_status_decision_reports_the_failure_reason(extra, reason)
     decision = feature_group_status_decision("fg", existing, "present", True, False)
     assert reason in decision.message
     assert "state=absent" in decision.message
+
+
+# -----------------------------------
+# Tests for get_vector_bucket_snake_dict
+# -----------------------------------
+def test_get_vector_bucket_snake_dict_converts_keys_and_keeps_tags_unchanged():
+    bucket = {"vectorBucketName": "b", "encryptionConfiguration": {"sseType": "AES256"}}
+    tags = {"MyTag": "Value"}
+    assert get_vector_bucket_snake_dict(bucket, tags) == {
+        "vector_bucket_name": "b",
+        "encryption_configuration": {"sse_type": "AES256"},
+        "tags": {"MyTag": "Value"},
+    }
+
+
+def test_get_vector_bucket_snake_dict_omits_tags_when_not_given():
+    assert "tags" not in get_vector_bucket_snake_dict({"vectorBucketName": "b"})
