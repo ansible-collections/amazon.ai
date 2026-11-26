@@ -17,6 +17,7 @@ from ansible_collections.amazon.ai.plugins.module_utils.utils import feature_gro
 from ansible_collections.amazon.ai.plugins.module_utils.utils import feature_group_properties_to_update
 from ansible_collections.amazon.ai.plugins.module_utils.utils import feature_group_status_decision
 from ansible_collections.amazon.ai.plugins.module_utils.utils import feature_group_wait_timeout
+from ansible_collections.amazon.ai.plugins.module_utils.utils import is_subset
 from ansible_collections.amazon.ai.plugins.module_utils.utils import merge_data
 from ansible_collections.amazon.ai.plugins.module_utils.utils import normalize_url
 from ansible_collections.amazon.ai.plugins.module_utils.utils import snake_dict_to_camel_dict_keeping
@@ -689,3 +690,27 @@ def test_feature_group_status_decision_reports_the_failure_reason(extra, reason)
     decision = feature_group_status_decision("fg", existing, "present", True, False)
     assert reason in decision.message
     assert "state=absent" in decision.message
+
+
+# -------------------
+# Tests for is_subset
+# -------------------
+@pytest.mark.parametrize(
+    "desired,current,expected",
+    [
+        ({"a": {"b": 1}}, {"a": {"b": 1, "c": 2}, "d": 3}, True),
+        ({"a": {"b": 1}}, {"a": {"b": 2}}, False),
+        ({"a": 1, "b": 2}, {"a": 1}, False),
+        ([{"a": 1}], [{"a": 1}, {"a": 2}], False),
+        ([{"a": 1}, {"b": 2}], [{"a": 1, "x": 0}, {"b": 2, "y": 0}], True),
+    ],
+    ids=[
+        "nested-dict-subset",
+        "differing-scalar",
+        "missing-key-in-current",
+        "lists-different-length",
+        "lists-pairwise-subset",
+    ],
+)
+def test_is_subset(desired, current, expected):
+    assert is_subset(desired, current) is expected
