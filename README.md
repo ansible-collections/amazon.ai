@@ -60,6 +60,8 @@ Version 2.0.0 of this collection supports ``boto3 >= 1.38.0`` and ``botocore >= 
 ### Modules
 Name | Description
 --- | ---
+[amazon.ai.bedrock_agentcore_memory](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.bedrock_agentcore_memory_module.rst)|Manage Amazon Bedrock AgentCore memories
+[amazon.ai.bedrock_agentcore_memory_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.bedrock_agentcore_memory_info_module.rst)|Gather information about Amazon Bedrock AgentCore memories
 [amazon.ai.bedrock_agentcore_runtime](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.bedrock_agentcore_runtime_module.rst)|Manage Amazon Bedrock AgentCore runtimes
 [amazon.ai.bedrock_agentcore_runtime_endpoint](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.bedrock_agentcore_runtime_endpoint_module.rst)|Manage Amazon Bedrock AgentCore runtime endpoints
 [amazon.ai.bedrock_agentcore_runtime_endpoint_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.bedrock_agentcore_runtime_endpoint_info_module.rst)|Gather information about Bedrock AgentCore runtime endpoints
