@@ -75,12 +75,27 @@ from ansible_collections.amazon.ai.plugins.plugin_utils.lookup import AWSLookupB
 from ansible_collections.amazon.ai.plugins.plugin_utils.lookup import LookupErrorHandler
 from ansible_collections.amazon.ai.plugins.plugin_utils.lookup import LookupResourceNotFoundError
 
+from ansible.errors import AnsibleLookupError
+
 
 class LookupModule(AWSLookupBase):
     _SERVICE = "sagemaker"
 
+    def _validate_options(self):
+        """Validate on_missing, on_denied and on_deleted options"""
+        if self.on_missing.lower() not in ["error", "warn", "skip"]:
+            raise AnsibleLookupError(
+                f'"on_missing" must be a string and one of "error", "warn" or "skip", not {self.on_missing}'
+            )
+        if self.on_denied.lower() not in ["error", "warn", "skip"]:
+            raise AnsibleLookupError(
+                f'"on_denied" must be a string and one of "error", "warn" or "skip", not {self.on_denied}'
+            )
+
     def run(self, terms, variables, **kwargs) -> List[str]:
         super().run(terms, variables, **kwargs)
+
+        self._validate_options()
 
         runtime_url = self._runtime_url()
         results = []
