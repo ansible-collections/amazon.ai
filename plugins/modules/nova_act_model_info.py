@@ -32,7 +32,10 @@ options:
 extends_documentation_fragment:
     - amazon.ai.common.modules
     - amazon.ai.region.modules
-    - amazon.ai.boto3
+requirements:
+    - python >= 3.9
+    - boto3 >= 1.42.1
+    - botocore >= 1.42.1
 notes:
     - Requires C(nova-act:ListModels).
 """
@@ -104,7 +107,7 @@ model_aliases:
             sample: "nova-pro-v2"
         resolved_model_id:
             description: The resolved model ID after alias resolution.
-            returned: for each alias
+            returned: when returned by AWS
             type: str
             sample: "nova-pro-v2"
 compatibility_information:
@@ -142,7 +145,6 @@ try:
 except ImportError:
     pass  # Handled by AnsibleAWSModule
 
-from ansible_collections.amazon.ai.plugins.module_utils.nova_act import _validate_nova_act_botocore
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import list_models
 
 from ansible_collections.amazon.aws.plugins.module_utils.modules import AnsibleAWSModule
@@ -156,7 +158,7 @@ def main() -> None:
         ),
         supports_check_mode=True,
     )
-    _validate_nova_act_botocore(module)
+    module.require_botocore_at_least("1.42.1", reason="to use the Nova Act API")
 
     try:
         client = module.client("nova-act", retry_decorator=AWSRetry.jittered_backoff())
