@@ -30,6 +30,7 @@ _WORKFLOW_RUN_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 _WORKFLOW_RUN_TERMINAL_STATUSES = frozenset({"SUCCEEDED", "FAILED", "TIMED_OUT"})
 _WORKFLOW_RUN_FAILURE_STATUSES = frozenset({"FAILED", "TIMED_OUT"})
+_SORT_ORDER_API_VALUES = {"ascending": "Ascending", "descending": "Descending"}
 
 
 def validate_workflow_definition_name(module: AnsibleAWSModule, workflow_definition_name: Optional[str]) -> None:
@@ -100,6 +101,8 @@ def list_workflow_definitions(
     module: AnsibleAWSModule,
     sort_order: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
+    if sort_order is not None:
+        sort_order = _SORT_ORDER_API_VALUES[sort_order.lower()]
     params = snake_dict_to_camel_dict(scrub_none_parameters({"sort_order": sort_order}))
     try:
         summaries = _list_workflow_definitions(client, **params)
@@ -129,7 +132,7 @@ def wait_for_workflow_definition_deleted(
             module.fail_json(
                 msg=f"Timed out waiting for workflow definition '{workflow_definition_name}' to be deleted."
             )
-        time.sleep(min(_POLL_INTERVAL, remaining))
+        time.sleep(min(_POLL_INTERVAL, max(0, remaining)))
 
 
 def _get_created_workflow_definition(
@@ -240,6 +243,8 @@ def list_workflow_runs(
     workflow_definition_name: str,
     sort_order: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
+    if sort_order is not None:
+        sort_order = _SORT_ORDER_API_VALUES[sort_order]
     params = snake_dict_to_camel_dict(
         scrub_none_parameters({"workflow_definition_name": workflow_definition_name, "sort_order": sort_order})
     )
@@ -264,7 +269,10 @@ def wait_for_workflow_run_status(
         run = get_workflow_run(client, module, workflow_definition_name, workflow_run_id)
         if run is None:
             module.fail_json(
-                msg=f"Workflow run '{workflow_run_id}' disappeared while waiting for a terminal status.",
+                msg=(
+                    f"Workflow run '{workflow_run_id}' disappeared while waiting for a terminal status. "
+                    "This may indicate the run was deleted externally or an AWS service issue occurred."
+                ),
                 changed=changed,
                 workflow_run={},
             )
@@ -284,7 +292,7 @@ def wait_for_workflow_run_status(
                     changed=changed,
                     workflow_run=run,
                 )
-            time.sleep(min(_POLL_INTERVAL, remaining))
+            time.sleep(min(_POLL_INTERVAL, max(0, remaining)))
 
 
 def wait_for_workflow_run_deleted(
@@ -300,7 +308,7 @@ def wait_for_workflow_run_deleted(
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             module.fail_json(msg=f"Timed out waiting for workflow run '{workflow_run_id}' to be deleted.")
-        time.sleep(min(_POLL_INTERVAL, remaining))
+        time.sleep(min(_POLL_INTERVAL, max(0, remaining)))
 
 
 def create_workflow_run(

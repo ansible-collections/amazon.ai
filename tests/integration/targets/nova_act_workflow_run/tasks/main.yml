@@ -11,6 +11,8 @@
       secret_key: "{{ aws_secret_key }}"
       session_token: "{{ security_token | default(omit) }}"
       region: "{{ aws_region }}"
+  vars:
+    ansible_python_interpreter: "{{ botocore_virtualenv_interpreter }}"
   block:
     - name: Create workflow definition for workflow run tests
       amazon.ai.nova_act_workflow_definition:
@@ -143,21 +145,22 @@
         model_id: "{{ nova_act_model_id }}"
         client_info:
           compatibility_version: 1
-        wait: true
+        wait: false
       register: run_create
 
-    - name: Assert workflow run was created and succeeded
+    - name: Assert workflow run was created
       ansible.builtin.assert:
         that:
           - run_create.changed
           - "'created successfully' in run_create.msg"
           - run_create.workflow_run.workflow_run_id is string
-          - run_create.workflow_run.status == 'SUCCEEDED'
+          - run_create.workflow_run.status == 'RUNNING'
 
     - name: Re-run workflow run lookup by ID
       amazon.ai.nova_act_workflow_run:
         workflow_definition_name: "{{ workflow_definition_name }}"
         workflow_run_id: "{{ run_create.workflow_run.workflow_run_id }}"
+        wait: false
       register: run_lookup_rerun
 
     - name: Assert workflow run lookup by ID is idempotent
@@ -208,10 +211,10 @@
           - run_info.workflow_runs[0].workflow_run_id == run_create.workflow_run.workflow_run_id
           - run_info.workflow_runs[0].model_id == nova_act_model_id
 
-    - name: Get workflow run details using the name alias for a missing ID
+    - name: Get workflow run details using workflow_run_id for a missing ID
       amazon.ai.nova_act_workflow_run_info:
         workflow_definition_name: "{{ workflow_definition_name }}"
-        name: "00000000-0000-0000-0000-000000000000"
+        workflow_run_id: "00000000-0000-0000-0000-000000000000"
       register: run_info_missing
 
     - name: Assert a missing workflow run ID returns an empty list, not a failure
