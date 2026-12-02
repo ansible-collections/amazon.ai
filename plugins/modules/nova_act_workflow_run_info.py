@@ -38,13 +38,12 @@ options:
             - When omitted, lists all workflow run summaries for O(workflow_definition_name) across
               all pages.
         type: str
-        aliases: ['name']
     sort_order:
         description:
             - The service-side sort order when listing workflow runs.
             - Only used when O(workflow_run_id) is not given.
         type: str
-        choices: ['Ascending', 'Descending']
+        choices: ['ascending', 'descending']
 extends_documentation_fragment:
     - amazon.ai.common.modules
     - amazon.ai.region.modules
@@ -71,7 +70,7 @@ EXAMPLES = r"""
 - name: List summaries in descending service order
   amazon.ai.nova_act_workflow_run_info:
     workflow_definition_name: "sample-workflow"
-    sort_order: "Descending"
+    sort_order: "descending"
   register: workflow_runs_info
 
 - name: Show the status of all workflow runs
@@ -161,6 +160,7 @@ try:
 except ImportError:
     pass  # Handled by AnsibleAWSModule
 
+from ansible_collections.amazon.ai.plugins.module_utils.modules import AnsibleAWSAIModule as AnsibleAWSModule
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import _validate_nova_act_botocore
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import get_workflow_definition
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import get_workflow_run
@@ -169,7 +169,6 @@ from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_run_id
 
 from ansible_collections.amazon.aws.plugins.module_utils.exceptions import AnsibleAWSError
-from ansible_collections.amazon.aws.plugins.module_utils.modules import AnsibleAWSModule
 from ansible_collections.amazon.aws.plugins.module_utils.retries import AWSRetry
 
 
@@ -177,8 +176,8 @@ def main() -> None:
     module = AnsibleAWSModule(
         argument_spec=dict(
             workflow_definition_name=dict(type="str", required=True),
-            workflow_run_id=dict(type="str", aliases=["name"]),
-            sort_order=dict(type="str", choices=["Ascending", "Descending"]),
+            workflow_run_id=dict(type="str"),
+            sort_order=dict(type="str", choices=["ascending", "descending"]),
         ),
         supports_check_mode=True,
     )

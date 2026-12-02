@@ -224,6 +224,8 @@ Parameters
                         <ul style="margin: 0; padding: 0"><b>Choices:</b>
                                     <li>Ascending</li>
                                     <li>Descending</li>
+                                    <li>ascending</li>
+                                    <li>descending</li>
                         </ul>
                 </td>
                 <td>
@@ -307,7 +309,7 @@ Examples
 
     - name: List workflow definitions in descending service order
       amazon.ai.nova_act_workflow_definition_info:
-        sort_order: "Descending"
+        sort_order: "descending"
       register: workflow_definitions_info
 
     - name: Show the names of all workflow definitions

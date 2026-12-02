@@ -223,8 +223,8 @@ Parameters
                 </td>
                 <td>
                         <ul style="margin: 0; padding: 0"><b>Choices:</b>
-                                    <li>Ascending</li>
-                                    <li>Descending</li>
+                                    <li>ascending</li>
+                                    <li>descending</li>
                         </ul>
                 </td>
                 <td>
@@ -283,7 +283,6 @@ Parameters
                 <td>
                         <div>The ID of a workflow run to retrieve.</div>
                         <div>When omitted, lists all workflow run summaries for O(workflow_definition_name) across all pages.</div>
-                        <div style="font-size: small; color: darkgreen"><br/>aliases: name</div>
                 </td>
             </tr>
     </table>
@@ -328,7 +327,7 @@ Examples
     - name: List summaries in descending service order
       amazon.ai.nova_act_workflow_run_info:
         workflow_definition_name: "sample-workflow"
-        sort_order: "Descending"
+        sort_order: "descending"
       register: workflow_runs_info
 
     - name: Show the status of all workflow runs

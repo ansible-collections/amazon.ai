@@ -211,6 +211,7 @@ from typing import Dict
 from typing import Optional
 from typing import Tuple
 
+from ansible_collections.amazon.ai.plugins.module_utils.modules import AnsibleAWSAIModule as AnsibleAWSModule
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import _WORKFLOW_RUN_FAILURE_STATUSES
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import _validate_nova_act_botocore
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import create_workflow_run
@@ -223,7 +224,6 @@ from ansible_collections.amazon.ai.plugins.module_utils.nova_act import wait_for
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import wait_for_workflow_run_status
 
 from ansible_collections.amazon.aws.plugins.module_utils.exceptions import AnsibleAWSError
-from ansible_collections.amazon.aws.plugins.module_utils.modules import AnsibleAWSModule
 from ansible_collections.amazon.aws.plugins.module_utils.retries import AWSRetry
 
 
@@ -329,7 +329,7 @@ def main() -> None:
                 sdk_version=dict(type="str"),
             ),
         ),
-        client_token=dict(type="str", no_log=False),
+        client_token=dict(type="str", no_log=True),
         log_group_name=dict(type="str"),
         wait=dict(type="bool", default=True),
         wait_timeout=dict(type="int", default=600),

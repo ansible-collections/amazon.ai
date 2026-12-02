@@ -139,7 +139,7 @@
 
     - name: List workflow definitions in descending service order
       amazon.ai.nova_act_workflow_definition_info:
-        sort_order: "Descending"
+        sort_order: "descending"
       register: definitions_sorted
 
     - name: Assert sorted listing includes the created workflow definition
@@ -154,7 +154,7 @@
     - name: Reject name and sort order together
       amazon.ai.nova_act_workflow_definition_info:
         name: "{{ workflow_definition_name }}"
-        sort_order: "Ascending"
+        sort_order: "ascending"
       register: definition_info_invalid
       ignore_errors: true
 
