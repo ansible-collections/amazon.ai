@@ -1,0 +1,15 @@
+---
+# The lookup creates no AWS resources, so nothing here is derived from tiny_prefix.
+pytorch_version: "2.5.1"
+pytorch_version_alias: "2.5"
+pytorch_other_version: "2.4.0"
+pytorch_py_version: "py311"
+pytorch_py_version_dotted: "3.11"
+xgboost_version: "1.7-1"
+unknown_version: "0.0.1"
+fake_region: "xx-fake-1"
+
+# Accepts the commercial (amazonaws.com) and China (amazonaws.com.cn) ECR hostnames.
+ecr_host_pattern: '^\d{12}\.dkr\.ecr\.{{ aws_region | regex_escape }}\.amazonaws\.com(\.cn)?/'
+# Extracts the repository name from an image URI.
+repository_pattern: '^[^/]+/([^:]+):.*$'

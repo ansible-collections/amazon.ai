@@ -1,0 +1,118 @@
+---
+# --- 8. on_missing: scope not offered ---
+- name: Look up a scope the framework does not offer (default on_missing)
+  ansible.builtin.set_fact:
+    lookup_result: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='spark', region=aws_region, image_scope='training') }}"
+  register: scope_default
+  ignore_errors: true
+
+- name: Look up a scope the framework does not offer (on_missing=warn and skip)
+  ansible.builtin.set_fact:
+    scope_warn: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='spark', region=aws_region, image_scope='training', on_missing='warn') }}"
+    scope_skip: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='spark', region=aws_region, image_scope='training', on_missing='skip') }}"
+
+- name: Assert a missing scope fails by default and lists the offered scopes
+  ansible.builtin.assert:
+    that:
+      - scope_default is failed
+      - "'does not offer image scope \"training\"' in scope_default.msg"
+      - "'Offered scopes: processing' in scope_default.msg"
+      - scope_warn == []
+      - scope_skip == []
+
+# --- 9. on_missing: region unsupported ---
+- name: Look up images in an unsupported region (default on_missing)
+  ansible.builtin.set_fact:
+    lookup_result: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=fake_region, image_scope='training') }}"
+  register: region_default
+  ignore_errors: true
+
+- name: Look up images in an unsupported region (on_missing=skip)
+  ansible.builtin.set_fact:
+    region_skip: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=fake_region, image_scope='training', on_missing='skip') }}"
+
+- name: Assert an unsupported region fails by default and names the framework and scope
+  ansible.builtin.assert:
+    that:
+      - region_default is failed
+      - "'No pytorch training image is published in region \"' ~ fake_region ~ '\"' in region_default.msg"
+      - region_skip == []
+
+# --- 10. on_missing: filters match nothing ---
+- name: Look up images with filters that match nothing (default on_missing)
+  ansible.builtin.set_fact:
+    lookup_result: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version], py_version='py27') }}"
+  register: filters_default
+  ignore_errors: true
+
+- name: Look up images with filters that match nothing (on_missing=warn)
+  ansible.builtin.set_fact:
+    filters_warn: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version], py_version='py27', on_missing='warn') }}"
+
+- name: Assert unmatched filters fail by default and list the active filters
+  ansible.builtin.assert:
+    that:
+      - filters_default is failed
+      - "'matches version=' in filters_default.msg"
+      - "'py_version=py27' in filters_default.msg"
+      - filters_warn == []
+
+# --- 11. Unknown versions ---
+- name: Look up a known and an unknown version
+  ansible.builtin.set_fact:
+    mixed_versions: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version, unknown_version]) }}"
+
+- name: Look up only an unknown version (default on_missing)
+  ansible.builtin.set_fact:
+    lookup_result: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[unknown_version]) }}"
+  register: unknown_default
+  ignore_errors: true
+
+- name: Look up only an unknown version (on_missing=skip)
+  ansible.builtin.set_fact:
+    unknown_skip: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[unknown_version], on_missing='skip') }}"
+
+- name: Assert unknown versions are skipped, and fail only when no version is known
+  ansible.builtin.assert:
+    that:
+      - mixed_versions == pytorch_version_images
+      - unknown_default is failed
+      - "'Unsupported version \"' ~ unknown_version ~ '\"' in unknown_default.msg"
+      - unknown_skip == []
+
+# --- 12. Input errors (always fatal, also with on_missing=skip) ---
+- name: Look up with a term
+  ansible.builtin.set_fact:
+    lookup_result: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', 'pytorch', framework='pytorch', region=aws_region, image_scope='training', on_missing='skip') }}"
+  register: input_term
+  ignore_errors: true
+
+- name: Look up with a malformed py_version
+  ansible.builtin.set_fact:
+    lookup_result: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', py_version='python3', on_missing='skip') }}"
+  register: input_py_version
+  ignore_errors: true
+
+- name: Look up with an unknown framework
+  ansible.builtin.set_fact:
+    lookup_result: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='not-a-framework', region=aws_region, image_scope='training', on_missing='skip') }}"
+  register: input_framework
+  ignore_errors: true
+
+- name: Look up with an unknown image scope
+  ansible.builtin.set_fact:
+    lookup_result: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='monitoring', on_missing='skip') }}"
+  register: input_image_scope
+  ignore_errors: true
+
+- name: Assert invalid input fails regardless of on_missing
+  ansible.builtin.assert:
+    that:
+      - input_term is failed
+      - "'takes no terms' in input_term.msg"
+      - input_py_version is failed
+      - "'\"py_version\" must look like' in input_py_version.msg"
+      - input_framework is failed
+      - "'not-a-framework' in input_framework.msg"
+      - input_image_scope is failed
+      - "'monitoring' in input_image_scope.msg"
