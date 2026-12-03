@@ -1,3 +1,4 @@
 boto3
 botocore
 docker
+sagemaker-core>=2.24.0
