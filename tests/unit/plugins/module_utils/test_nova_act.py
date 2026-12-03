@@ -5,25 +5,32 @@
 
 """Unit tests for nova_act module_utils."""
 
+from unittest.mock import ANY
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
 from ansible_collections.amazon.ai.plugins.module_utils import nova_act
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import create_workflow_definition
+from ansible_collections.amazon.ai.plugins.module_utils.nova_act import create_workflow_run
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import delete_workflow_definition
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import get_workflow_definition
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import list_workflow_definitions
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_definition_name
+from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_run_id
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import wait_for_workflow_definition_deleted
 from ansible_collections.amazon.ai.plugins.modules import nova_act_workflow_definition
 from ansible_collections.amazon.ai.plugins.modules import nova_act_workflow_definition_info
+from ansible_collections.amazon.ai.plugins.modules import nova_act_workflow_run
+from ansible_collections.amazon.ai.plugins.modules import nova_act_workflow_run_info
 from ansible_collections.amazon.ai.plugins.modules.nova_act_workflow_definition import _definition_needs_replacement
 from ansible_collections.amazon.ai.plugins.modules.nova_act_workflow_definition import _workflow_definition_status_check
+from ansible_collections.amazon.ai.plugins.modules.nova_act_workflow_run import _workflow_run_status_check
 from botocore.exceptions import ClientError
 
 NAME = "sample-workflow"
 ARN = f"arn:aws:nova-act:us-east-1:123456789012:workflow-definition/{NAME}"
+RUN_ID = "11111111-2222-3333-4444-555555555555"
 
 
 class FailJson(Exception):
@@ -104,6 +111,57 @@ def test_validate_workflow_definition_name_rejects_invalid(name):
         validate_workflow_definition_name(module, name)
 
 
+@pytest.mark.parametrize("name", ["", "x" * 41, "has space", "dot.name", "slash/name"])
+def test_workflow_run_validates_workflow_definition_name(name):
+    module = _run_module(workflow_definition_name=name)
+
+    with pytest.raises(FailJson):
+        nova_act_workflow_run._validate_params(module)
+
+    assert "workflow_definition_name must be" in module.fail_json.call_args.kwargs["msg"]
+
+
+@pytest.mark.parametrize(
+    "workflow_run_id",
+    ["11111111-2222-3333-4444-555555555555", "00000000-0000-0000-0000-000000000000", None],
+)
+def test_validate_workflow_run_id_accepts_valid(workflow_run_id):
+    module = _module()
+    validate_workflow_run_id(module, workflow_run_id)
+    module.fail_json.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "workflow_run_id",
+    ["", "not-a-uuid", "11111111222233334444555555555555", "11111111-2222-3333-4444-55555555555"],
+)
+def test_validate_workflow_run_id_rejects_invalid(workflow_run_id):
+    module = _module()
+    with pytest.raises(FailJson):
+        validate_workflow_run_id(module, workflow_run_id)
+
+
+def test_workflow_definition_normalizes_empty_description_and_key_prefix():
+    module = _module(
+        description="",
+        export_config={"s3_bucket_name": "bucket", "s3_key_prefix": ""},
+    )
+
+    nova_act_workflow_definition._normalize_empty_string_options(module)
+
+    assert module.params["description"] is None
+    assert module.params["export_config"]["s3_key_prefix"] is None
+
+
+def test_workflow_definition_rejects_empty_required_bucket_name():
+    module = _module(export_config={"s3_bucket_name": "", "s3_key_prefix": None})
+
+    with pytest.raises(FailJson):
+        nova_act_workflow_definition._normalize_empty_string_options(module)
+
+    assert "export_config.s3_bucket_name" in module.fail_json.call_args.kwargs["msg"]
+
+
 def test_get_workflow_definition_converts_strips_metadata_and_adds_aliases():
     client = MagicMock()
     client.get_workflow_definition.return_value = _get_response()
@@ -138,7 +196,8 @@ def test_get_workflow_definition_fails_on_other_errors():
     module.fail_json_aws.assert_called_once()
 
 
-def test_list_workflow_definitions_returns_full_definitions_and_passes_sort_order():
+@pytest.mark.parametrize("sort_order", ["Descending", "descending"])
+def test_list_workflow_definitions_returns_full_definitions_and_passes_sort_order(sort_order):
     client = MagicMock()
     paginator = client.get_paginator.return_value
     paginator.paginate.return_value.build_full_result.return_value = {
@@ -152,7 +211,7 @@ def test_list_workflow_definitions_returns_full_definitions_and_passes_sort_orde
         _client_error("ResourceNotFoundException", "GetWorkflowDefinition"),
     ]
 
-    result = list_workflow_definitions(client, _module(), sort_order="Descending")
+    result = list_workflow_definitions(client, _module(), sort_order=sort_order)
 
     assert [definition["name"] for definition in result] == [NAME]
     assert result[0]["description"] == "desc"
@@ -211,6 +270,18 @@ def test_wait_for_deleted_times_out():
     assert "Timed out" in module.fail_json.call_args.kwargs["msg"]
 
 
+def test_wait_for_deleted_sleeps_for_remaining_timeout():
+    client = MagicMock()
+    client.get_workflow_definition.side_effect = [_get_response(status="DELETING"), None]
+    module = _module(wait_timeout=1)
+
+    with patch.object(nova_act.time, "monotonic", side_effect=[100, 100.5]):
+        with patch.object(nova_act.time, "sleep") as sleep:
+            wait_for_workflow_definition_deleted(client, module, NAME)
+
+    sleep.assert_called_once_with(0.5)
+
+
 def test_create_check_mode_does_not_call_api():
     client = MagicMock()
 
@@ -229,6 +300,7 @@ def test_create_converts_params_and_returns_definition():
     module = _module(
         description="desc",
         export_config={"s3_bucket_name": "bucket", "s3_key_prefix": None},
+        client_token="workflow-token",
     )
 
     changed, definition, msg = create_workflow_definition(client, module)
@@ -237,6 +309,7 @@ def test_create_converts_params_and_returns_definition():
         name=NAME,
         description="desc",
         exportConfig={"s3BucketName": "bucket"},
+        clientToken="workflow-token",
     )
     assert changed is True
     assert definition["workflow_definition_arn"] == ARN
@@ -336,14 +409,17 @@ def test_delete_without_wait_returns_empty_dict():
     client.delete_workflow_definition.assert_called_once_with(workflowDefinitionName=NAME)
 
 
-def test_delete_fails_on_client_error():
+def test_delete_workflow_definition_in_use_returns_conflict_error():
     client = MagicMock()
     client.delete_workflow_definition.side_effect = _client_error("ConflictException", "DeleteWorkflowDefinition")
     module = _module(state="absent")
 
     with pytest.raises(FailJson):
         delete_workflow_definition(client, module)
-    module.fail_json_aws.assert_called_once()
+    module.fail_json_aws.assert_called_once_with(
+        ANY,
+        msg=f"Failed to delete workflow definition '{NAME}'.",
+    )
 
 
 def test_delete_returns_noop_when_workflow_definition_is_already_absent():
@@ -361,3 +437,127 @@ def test_delete_returns_noop_when_workflow_definition_is_already_absent():
     assert msg == f"Workflow definition '{NAME}' does not exist."
     waiter.assert_not_called()
     module.fail_json_aws.assert_not_called()
+
+
+def _run_module(**params):
+    run_params = {
+        "workflow_run_id": RUN_ID,
+        "model_id": "sample-model",
+        "client_info": {"compatibility_version": 1, "sdk_version": None},
+        "log_group_name": None,
+        "sort_order": None,
+    }
+    run_params.update(params)
+    return _module(**run_params)
+
+
+def _run_response(status):
+    return {"workflowRunId": RUN_ID, "status": status, "ResponseMetadata": {"HTTPStatusCode": 200}}
+
+
+@pytest.mark.parametrize("status", ["FAILED", "TIMED_OUT"])
+def test_create_workflow_run_failed_outcome_reports_changed(status):
+    client = MagicMock()
+    client.create_workflow_run.return_value = {"workflowRunId": RUN_ID, "status": "RUNNING"}
+    client.get_workflow_run.return_value = _run_response(status)
+    module = _run_module(workflow_run_id=None)
+
+    with pytest.raises(FailJson):
+        create_workflow_run(client, module)
+
+    kwargs = module.fail_json.call_args.kwargs
+    assert kwargs["changed"] is True
+    assert kwargs["workflow_run"]["status"] == status
+
+
+@pytest.mark.parametrize("status", ["FAILED", "TIMED_OUT"])
+def test_run_status_check_fails_present_when_failed(status):
+    module = _run_module()
+    existing = {"workflow_run_id": RUN_ID, "status": status}
+
+    with pytest.raises(FailJson):
+        _workflow_run_status_check(MagicMock(), module, existing)
+
+    assert module.fail_json.call_args.kwargs["changed"] is False
+
+
+def test_run_status_check_present_running_waits_for_terminal_status():
+    client = MagicMock()
+    client.get_workflow_run.side_effect = [_run_response("RUNNING"), _run_response("SUCCEEDED")]
+    existing = {"workflow_run_id": RUN_ID, "status": "RUNNING"}
+
+    with patch.object(nova_act.time, "sleep"):
+        result = _workflow_run_status_check(client, _run_module(), existing)
+
+    assert result["status"] == "SUCCEEDED"
+
+
+def test_wait_for_workflow_run_status_reports_disappearance():
+    client = MagicMock()
+    client.get_workflow_run.side_effect = _client_error("ResourceNotFoundException", "GetWorkflowRun")
+    module = _run_module()
+
+    with pytest.raises(FailJson):
+        nova_act.wait_for_workflow_run_status(client, module, NAME, RUN_ID, changed=False)
+
+    kwargs = module.fail_json.call_args.kwargs
+    assert kwargs["changed"] is False
+    assert kwargs["workflow_run"] == {}
+    assert "deleted externally or an AWS service issue occurred" in kwargs["msg"]
+
+
+@pytest.mark.parametrize(
+    "module,status",
+    [
+        (_run_module(wait=False), "RUNNING"),
+        (_run_module(check_mode=True), "RUNNING"),
+        (_run_module(state="absent"), "RUNNING"),
+        (_run_module(state="absent"), "FAILED"),
+    ],
+)
+def test_run_status_check_passes_through_without_waiting(module, status):
+    client = MagicMock()
+    existing = {"workflow_run_id": RUN_ID, "status": status}
+
+    assert _workflow_run_status_check(client, module, existing) is existing
+    client.get_workflow_run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "module_main,module_path",
+    [
+        (nova_act_workflow_run.main, "ansible_collections.amazon.ai.plugins.modules.nova_act_workflow_run"),
+        (nova_act_workflow_run_info.main, "ansible_collections.amazon.ai.plugins.modules.nova_act_workflow_run_info"),
+    ],
+)
+def test_run_modules_fail_when_parent_workflow_definition_is_missing(module_main, module_path):
+    module = _run_module()
+    client = module.client.return_value
+    client.get_workflow_run.side_effect = _client_error("ResourceNotFoundException", "GetWorkflowRun")
+    client.get_workflow_definition.side_effect = _client_error("ResourceNotFoundException", "GetWorkflowDefinition")
+
+    with patch(f"{module_path}.AnsibleAWSModule", return_value=module):
+        with pytest.raises(FailJson):
+            module_main()
+
+    assert module.fail_json.call_args.kwargs["msg"] == f"Workflow definition '{NAME}' does not exist."
+
+
+def test_run_module_absent_is_noop_when_parent_workflow_definition_is_missing():
+    module = _run_module(state="absent")
+    module.exit_json.side_effect = SystemExit
+    client = module.client.return_value
+    client.get_workflow_run.side_effect = _client_error("ResourceNotFoundException", "GetWorkflowRun")
+    client.get_workflow_definition.side_effect = _client_error("ResourceNotFoundException", "GetWorkflowDefinition")
+
+    with patch(
+        "ansible_collections.amazon.ai.plugins.modules.nova_act_workflow_run.AnsibleAWSModule", return_value=module
+    ):
+        with pytest.raises(SystemExit):
+            nova_act_workflow_run.main()
+
+    kwargs = module.exit_json.call_args.kwargs
+    assert kwargs["changed"] is False
+    assert kwargs["workflow_run"] == {}
+    assert f"workflow definition '{NAME}' does not exist" in kwargs["msg"]
+    client.delete_workflow_run.assert_not_called()

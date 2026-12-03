@@ -38,7 +38,7 @@ options:
             - The service-side sort order when listing workflow definitions.
             - Mutually exclusive with O(workflow_definition_name).
         type: str
-        choices: ['Ascending', 'Descending']
+        choices: ['Ascending', 'Descending', 'ascending', 'descending']
 extends_documentation_fragment:
     - amazon.ai.common.modules
     - amazon.ai.region.modules
@@ -63,7 +63,7 @@ EXAMPLES = r"""
 
 - name: List workflow definitions in descending service order
   amazon.ai.nova_act_workflow_definition_info:
-    sort_order: "Descending"
+    sort_order: "descending"
   register: workflow_definitions_info
 
 - name: Show the names of all workflow definitions
@@ -152,12 +152,12 @@ try:
 except ImportError:
     pass  # Handled by AnsibleAWSModule
 
+from ansible_collections.amazon.ai.plugins.module_utils.modules import AnsibleAWSAIModule as AnsibleAWSModule
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import get_workflow_definition
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import list_workflow_definitions
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_definition_name
 
 from ansible_collections.amazon.aws.plugins.module_utils.exceptions import AnsibleAWSError
-from ansible_collections.amazon.aws.plugins.module_utils.modules import AnsibleAWSModule
 from ansible_collections.amazon.aws.plugins.module_utils.retries import AWSRetry
 
 
@@ -165,7 +165,7 @@ def main() -> None:
     module = AnsibleAWSModule(
         argument_spec=dict(
             workflow_definition_name=dict(type="str", aliases=["name"]),
-            sort_order=dict(type="str", choices=["Ascending", "Descending"]),
+            sort_order=dict(type="str", choices=["Ascending", "Descending", "ascending", "descending"]),
         ),
         mutually_exclusive=[["workflow_definition_name", "sort_order"]],
         supports_check_mode=True,
