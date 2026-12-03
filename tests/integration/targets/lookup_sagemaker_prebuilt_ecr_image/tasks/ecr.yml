@@ -1,0 +1,28 @@
+---
+# --- 7. Images exist in ECR ---
+# kmeans (scenario 5) is not checked: the built-in algorithm registries deny cross-account
+# ecr:DescribeImages, while the DLC and framework registries allow it.
+- name: Check the newest PyTorch training image exists
+  ecr_image_exists:
+    image_uri: "{{ pytorch_all | first }}"
+  register: pytorch_exists
+
+- name: Check the xgboost training image exists
+  ecr_image_exists:
+    image_uri: "{{ xgboost_images | first }}"
+  register: xgboost_exists
+
+- name: Check a tag that does not exist
+  ecr_image_exists:
+    image_uri: "{{ pytorch_all | first | regex_replace(':[^:]+$', ':does-not-exist') }}"
+  register: missing_exists
+
+- name: Assert returned images exist and the missing tag does not
+  ansible.builtin.assert:
+    that:
+      - pytorch_exists is not changed
+      - pytorch_exists.exists is true
+      - xgboost_exists is not changed
+      - xgboost_exists.exists is true
+      - missing_exists is not changed
+      - missing_exists.exists is false
