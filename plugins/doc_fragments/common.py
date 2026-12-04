@@ -117,8 +117,8 @@ options:
       - AWS access key ID.
       - See the AWS documentation for more information about access tokens
         U(https://docs.aws.amazon.com/general/latest/gr/aws-sec-cred-types.html#access-keys-and-secret-access-keys).
-      - The I(aws_access_key) and I(profile) options are mutually exclusive.
-      - The I(aws_access_key_id) alias was added in release 5.1.0 for
+      - The O(aws_access_key) and O(profile) options are mutually exclusive.
+      - The O(aws_access_key_id) alias was added in release 5.1.0 for
         consistency with the AWS botocore SDK.
     type: str
     aliases: ['aws_access_key_id', 'aws_access_key']
@@ -130,8 +130,8 @@ options:
       - AWS secret access key.
       - See the AWS documentation for more information about access tokens
         U(https://docs.aws.amazon.com/general/latest/gr/aws-sec-cred-types.html#access-keys-and-secret-access-keys).
-      - The I(secret_key) and I(profile) options are mutually exclusive.
-      - The I(aws_secret_access_key) alias was added in release 5.1.0 for
+      - The O(secret_key) and O(profile) options are mutually exclusive.
+      - The O(aws_secret_access_key) alias was added in release 5.1.0 for
         consistency with the AWS botocore SDK.
     type: str
     aliases: ['aws_secret_access_key', 'aws_secret_key']
@@ -143,7 +143,7 @@ options:
       - AWS STS session token for use with temporary credentials.
       - See the AWS documentation for more information about access tokens
         U(https://docs.aws.amazon.com/general/latest/gr/aws-sec-cred-types.html#access-keys-and-secret-access-keys).
-      - The I(session_token) and I(profile) options are mutually exclusive.
+      - The O(session_token) and O(profile) options are mutually exclusive.
     type: str
     aliases: ['aws_session_token']
     env:
@@ -154,8 +154,8 @@ options:
       - A named AWS profile to use for authentication.
       - See the AWS documentation for more information about named profiles
         U(https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-profiles.html).
-      - The I(profile) option is mutually exclusive with the I(aws_access_key),
-        I(aws_secret_key) and I(session_token) options.
+      - The O(profile) option is mutually exclusive with the O(aws_access_key),
+        O(aws_secret_key) and O(session_token) options.
     type: str
     aliases: ['aws_profile']
     env:

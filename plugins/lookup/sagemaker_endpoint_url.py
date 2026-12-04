@@ -35,7 +35,12 @@ options:
     type: str
     choices: ["error", "skip", "warn"]
 notes:
-  - Required IAM actions include sagemaker:DescribeEndpoint.
+  - Required IAM actions include C(sagemaker:DescribeEndpoint).
+  - O(endpoint_url) is used only for the SageMaker control-plane
+    C(DescribeEndpoint) call. The returned invocation URL is always
+    built from the regional SageMaker Runtime endpoint resolved by
+    botocore, so custom or VPC endpoint overrides do not change the
+    URL this lookup returns.
 seealso:
   - module: amazon.ai.sagemaker_endpoint
   - module: amazon.ai.sagemaker_endpoint_info
@@ -82,7 +87,7 @@ class LookupModule(AWSLookupBase):
     _SERVICE = "sagemaker"
 
     def _validate_options(self):
-        """Validate on_missing, on_denied and on_deleted options"""
+        """Validate on_missing and on_denied options"""
         if self.on_missing.lower() not in ["error", "warn", "skip"]:
             raise AnsibleLookupError(
                 f'"on_missing" must be a string and one of "error", "warn" or "skip", not {self.on_missing}'
