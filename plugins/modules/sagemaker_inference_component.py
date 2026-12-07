@@ -36,6 +36,7 @@ options:
     variant_name:
         description:
             - The name of the existing production variant of the endpoint that hosts the inference component.
+            - Optional in the API; set it when the endpoint has more than one production variant.
             - It cannot be changed on an existing inference component.
         type: str
     specification:
@@ -125,9 +126,9 @@ options:
         type: int
         default: 600
 notes:
-    - Required IAM actions include sagemaker:CreateInferenceComponent, sagemaker:DescribeInferenceComponent,
-      sagemaker:UpdateInferenceComponent, sagemaker:DeleteInferenceComponent, sagemaker:AddTags,
-      sagemaker:ListTags, and sagemaker:DeleteTags.
+    - Required IAM actions include C(sagemaker:CreateInferenceComponent), C(sagemaker:DescribeInferenceComponent),
+      C(sagemaker:UpdateInferenceComponent), C(sagemaker:DeleteInferenceComponent), C(sagemaker:AddTags),
+      C(sagemaker:ListTags), and C(sagemaker:DeleteTags).
     - An inference component in the V(Failed) status cannot be updated; delete it and create it again.
     - An inference component created with several specifications cannot be changed with O(specification); delete it and create it again.
     - With O(state=absent), an inference component that is being created or updated is waited for first when O(wait=true).
@@ -445,7 +446,6 @@ from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import wait_fo
 
 from ansible.module_utils.common.dict_transformations import camel_dict_to_snake_dict
 
-from ansible_collections.amazon.aws.plugins.module_utils.exceptions import AnsibleAWSError
 from ansible_collections.amazon.aws.plugins.module_utils.retries import AWSRetry
 
 
@@ -602,19 +602,15 @@ def main() -> None:
     name = module.params["inference_component_name"]
     state = module.params["state"]
     try:
-        try:
-            client = module.client("sagemaker", retry_decorator=AWSRetry.jittered_backoff())
-        except (botocore.exceptions.ClientError, botocore.exceptions.BotoCoreError) as e:
-            module.fail_json_aws(e, msg="Failed to connect to AWS.")
+        client = module.client("sagemaker", retry_decorator=AWSRetry.jittered_backoff())
+    except (botocore.exceptions.ClientError, botocore.exceptions.BotoCoreError) as e:
+        module.fail_json_aws(e, msg="Failed to connect to AWS.")
 
-        existing = describe_inference_component(client, name)
-        existing = _inference_component_status_check(client, existing, state, module)
-        if state == "absent":
-            _absent(module, client, name, existing)
-        _present(module, client, name, existing)
-    # Botocore errors from the helpers are not converted to AnsibleAWSError, as in the other SageMaker modules.
-    except AnsibleAWSError as e:
-        module.fail_json_aws_error(e)
+    existing = describe_inference_component(client, name)
+    existing = _inference_component_status_check(client, existing, state, module)
+    if state == "absent":
+        _absent(module, client, name, existing)
+    _present(module, client, name, existing)
 
 
 if __name__ == "__main__":
