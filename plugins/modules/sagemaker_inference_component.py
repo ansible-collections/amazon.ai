@@ -562,7 +562,7 @@ def main() -> None:
                     options=dict(
                         image=dict(type="str"),
                         artifact_url=dict(type="str"),
-                        environment=dict(type="dict"),
+                        environment=dict(type="dict", no_log=True),
                     ),
                 ),
                 startup_parameters=dict(
