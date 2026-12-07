@@ -16,7 +16,6 @@ description:
     - Named lookups return the full workflow run, while listing returns summaries.
     - A missing workflow run returns an empty list.
     - A missing workflow definition causes the task to fail.
-    - Nova Act requires botocore >= 1.42.1 to provide the service model.
     - The Nova Act service is currently available only in the US East (N. Virginia) Region (V(us-east-1)).
 attributes:
     check_mode:
@@ -48,6 +47,10 @@ extends_documentation_fragment:
     - amazon.ai.common.modules
     - amazon.ai.region.modules
     - amazon.ai.boto3
+requirements:
+    - python >= 3.9
+    - boto3 >= 1.42.1
+    - botocore >= 1.42.1
 seealso:
     - module: amazon.ai.nova_act_workflow_run
     - module: amazon.ai.nova_act_workflow_definition_info

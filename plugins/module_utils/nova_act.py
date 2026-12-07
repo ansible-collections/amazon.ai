@@ -265,7 +265,7 @@ def list_workflow_runs(
     sort_order: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     if sort_order is not None:
-        sort_order = _SORT_ORDER_API_VALUES[sort_order]
+        sort_order = _SORT_ORDER_API_VALUES[sort_order.lower()]
     params = snake_dict_to_camel_dict(
         scrub_none_parameters({"workflow_definition_name": workflow_definition_name, "sort_order": sort_order})
     )
@@ -284,10 +284,13 @@ def wait_for_workflow_run_status(
     workflow_definition_name: str,
     workflow_run_id: str,
     changed: bool,
+    initial_run: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     deadline = time.monotonic() + module.params["wait_timeout"]
+    run = initial_run
     while True:
-        run = get_workflow_run(client, module, workflow_definition_name, workflow_run_id)
+        if run is None:
+            run = get_workflow_run(client, module, workflow_definition_name, workflow_run_id)
         if run is None:
             module.fail_json(
                 msg=(
@@ -314,6 +317,25 @@ def wait_for_workflow_run_status(
                     workflow_run=run,
                 )
             time.sleep(min(_POLL_INTERVAL, max(0, remaining)))
+        run = None
+
+
+def _get_created_workflow_run(
+    client,
+    module: AnsibleAWSModule,
+    workflow_definition_name: str,
+    workflow_run_id: str,
+    initial_run: Dict[str, Any],
+) -> Dict[str, Any]:
+    deadline = time.monotonic() + _CREATE_READ_TIMEOUT
+    while True:
+        run = get_workflow_run(client, module, workflow_definition_name, workflow_run_id)
+        if run is not None:
+            return run
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return initial_run
+        time.sleep(min(_CREATE_READ_POLL_INTERVAL, remaining))
 
 
 def wait_for_workflow_run_deleted(
@@ -356,16 +378,18 @@ def create_workflow_run(
     except (botocore.exceptions.ClientError, botocore.exceptions.BotoCoreError) as e:
         module.fail_json_aws(e, msg=f"Failed to create a workflow run for workflow definition '{name}'.")
     workflow_run_id = response["workflowRunId"]
+    initial_run = _to_snake_dict(dict(response))
     if module.params["wait"]:
-        run = wait_for_workflow_run_status(client, module, name, workflow_run_id, changed=True)
+        run = wait_for_workflow_run_status(
+            client,
+            module,
+            name,
+            workflow_run_id,
+            changed=True,
+            initial_run=initial_run,
+        )
     else:
-        run = get_workflow_run(client, module, name, workflow_run_id)
-        if run is None:
-            module.fail_json(
-                msg=f"Workflow run '{workflow_run_id}' was created but could not be retrieved.",
-                changed=True,
-                workflow_run={},
-            )
+        run = _get_created_workflow_run(client, module, name, workflow_run_id, initial_run)
     return True, run, f"Workflow run '{workflow_run_id}' created successfully ({run.get('status')})."
 
 

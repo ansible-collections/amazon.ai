@@ -16,6 +16,7 @@ from ansible_collections.amazon.ai.plugins.module_utils.nova_act import create_w
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import delete_workflow_definition
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import get_workflow_definition
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import list_workflow_definitions
+from ansible_collections.amazon.ai.plugins.module_utils.nova_act import list_workflow_runs
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_definition_name
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_run_id
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import wait_for_workflow_definition_deleted
@@ -226,6 +227,19 @@ def test_list_workflow_definitions_omits_unset_sort_order():
 
     assert list_workflow_definitions(client, _module()) == []
     paginator.paginate.assert_called_once_with()
+
+
+@pytest.mark.parametrize("sort_order", ["Descending", "descending"])
+def test_list_workflow_runs_passes_normalized_sort_order(sort_order):
+    client = MagicMock()
+    paginator = client.get_paginator.return_value
+    paginator.paginate.return_value.build_full_result.return_value = {"workflowRunSummaries": []}
+
+    assert list_workflow_runs(client, _module(), NAME, sort_order=sort_order) == []
+    paginator.paginate.assert_called_once_with(
+        workflowDefinitionName=NAME,
+        sortOrder="Descending",
+    )
 
 
 def test_status_check_passes_through_active():
@@ -504,6 +518,20 @@ def test_wait_for_workflow_run_status_reports_disappearance():
     assert kwargs["changed"] is False
     assert kwargs["workflow_run"] == {}
     assert "deleted externally or an AWS service issue occurred" in kwargs["msg"]
+
+
+def test_create_workflow_run_wait_false_uses_create_response_during_read_lag():
+    client = MagicMock()
+    client.create_workflow_run.return_value = _run_response("RUNNING")
+    client.get_workflow_run.return_value = None
+    module = _run_module(wait=False, workflow_run_id=None)
+
+    with patch.object(nova_act.time, "sleep"), patch.object(nova_act.time, "monotonic", side_effect=[0, 31]):
+        changed, run, msg = create_workflow_run(client, module)
+
+    assert changed is True
+    assert run["status"] == "RUNNING"
+    assert msg == f"Workflow run '{RUN_ID}' created successfully (RUNNING)."
 
 
 @pytest.mark.parametrize(

@@ -14,7 +14,6 @@ description:
     - Create and delete Amazon Nova Act workflow runs.
     - A workflow run is an execution of an existing Amazon Nova Act workflow definition.
     - All creation inputs are immutable after creation; Amazon Nova Act provides no update operation for them.
-    - Nova Act requires botocore >= 1.42.1 to provide the service model.
     - The Nova Act service is currently available only in the US East (N. Virginia) Region (V(us-east-1)).
 attributes:
     check_mode:
@@ -100,6 +99,10 @@ extends_documentation_fragment:
     - amazon.ai.common.modules
     - amazon.ai.region.modules
     - amazon.ai.boto3
+requirements:
+    - python >= 3.9
+    - boto3 >= 1.42.1
+    - botocore >= 1.42.1
 seealso:
     - module: amazon.ai.nova_act_workflow_run_info
     - module: amazon.ai.nova_act_workflow_definition
