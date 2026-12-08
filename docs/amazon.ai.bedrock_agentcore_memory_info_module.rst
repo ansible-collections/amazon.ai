@@ -8,7 +8,7 @@ amazon.ai.bedrock_agentcore_memory_info
 **Gather information about Amazon Bedrock AgentCore memories**
 
 
-Version added: 2.0.0
+Version added: 2.1.0
 
 .. contents::
    :local:
