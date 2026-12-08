@@ -19,6 +19,9 @@ Synopsis
 --------
 - Create and delete Amazon Nova Act workflow definitions.
 - Workflow definition names and supplied configuration are immutable after creation.
+- Attempting to change O(description) or O(export_config) for an existing workflow definition will cause the task to fail.
+- To change these values, delete the workflow definition and recreate it with a new name.
+- Empty strings in O(description) or O(export_config) suboptions are normalized to omitted values.
 - The Nova Act service is currently available only in the US East (N. Virginia) Region (V(us-east-1)).
 
 
