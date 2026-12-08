@@ -57,6 +57,16 @@ Version 2.0.0 of this collection supports ``boto3 >= 1.38.0`` and ``botocore >= 
 
 ## Included content
 <!--start collection content-->
+### Filter plugins
+Name | Description
+--- | ---
+[amazon.ai.sagemaker_instance_recommendation](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.sagemaker_instance_recommendation_filter.rst)|Recommend a SageMaker instance type for a model of a given size
+
+### Lookup plugins
+Name | Description
+--- | ---
+[amazon.ai.sagemaker_endpoint_url](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.sagemaker_endpoint_url_lookup.rst)|Look up the invocation URL of a SageMaker endpoint
+
 ### Modules
 Name | Description
 --- | ---
