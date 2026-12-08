@@ -72,6 +72,8 @@ Name | Description
 [amazon.ai.nova_act_model_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_model_info_module.rst)|Gather information about Amazon Nova Act models
 [amazon.ai.nova_act_workflow_definition](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_workflow_definition_module.rst)|Manage Amazon Nova Act workflow definitions
 [amazon.ai.nova_act_workflow_definition_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_workflow_definition_info_module.rst)|Gather information about Amazon Nova Act workflow definitions
+[amazon.ai.nova_act_workflow_run](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_workflow_run_module.rst)|Manage Amazon Nova Act workflow runs
+[amazon.ai.nova_act_workflow_run_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_workflow_run_info_module.rst)|Gather information about Amazon Nova Act workflow runs
 [amazon.ai.sagemaker_app_image_config](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.sagemaker_app_image_config_module.rst)|Manage Amazon SageMaker AppImageConfigs
 [amazon.ai.sagemaker_app_image_config_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.sagemaker_app_image_config_info_module.rst)|Gather information about Amazon SageMaker AppImageConfigs
 [amazon.ai.sagemaker_code_repository](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.sagemaker_code_repository_module.rst)|Manage Amazon SageMaker Code Repositories

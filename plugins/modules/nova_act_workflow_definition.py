@@ -13,6 +13,9 @@ author:
 description:
     - Create and delete Amazon Nova Act workflow definitions.
     - Workflow definition names and supplied configuration are immutable after creation.
+    - Attempting to change O(description) or O(export_config) for an existing workflow definition will cause the task to fail.
+    - To change these values, delete the workflow definition and recreate it with a new name.
+    - Empty strings in O(description) or O(export_config) suboptions are normalized to omitted values.
     - The Nova Act service is currently available only in the US East (N. Virginia) Region (V(us-east-1)).
 attributes:
     check_mode:
@@ -199,6 +202,7 @@ from typing import Any
 from typing import Dict
 from typing import Optional
 
+from ansible_collections.amazon.ai.plugins.module_utils.modules import AnsibleAWSAIModule as AnsibleAWSModule
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import create_workflow_definition
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import delete_workflow_definition
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import get_workflow_definition
@@ -206,7 +210,6 @@ from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import wait_for_workflow_definition_deleted
 
 from ansible_collections.amazon.aws.plugins.module_utils.exceptions import AnsibleAWSError
-from ansible_collections.amazon.aws.plugins.module_utils.modules import AnsibleAWSModule
 from ansible_collections.amazon.aws.plugins.module_utils.retries import AWSRetry
 
 
@@ -243,6 +246,18 @@ def _definition_needs_replacement(module: AnsibleAWSModule, existing: Dict[str, 
     return False
 
 
+def _normalize_empty_string_options(module: AnsibleAWSModule) -> None:
+    if module.params.get("description") == "":
+        module.params["description"] = None
+
+    export_config = module.params.get("export_config")
+    if export_config is not None:
+        if export_config.get("s3_key_prefix") == "":
+            export_config["s3_key_prefix"] = None
+        if export_config.get("s3_bucket_name") == "":
+            module.fail_json(msg="export_config.s3_bucket_name must not be an empty string.")
+
+
 def main() -> None:
     argument_spec = dict(
         state=dict(type="str", default="present", choices=["present", "absent"]),
@@ -263,6 +278,7 @@ def main() -> None:
     module.require_boto3_at_least("1.42.1", reason="to use the Nova Act API")
     module.require_botocore_at_least("1.42.1", reason="to use the Nova Act API")
     validate_workflow_definition_name(module, module.params["workflow_definition_name"])
+    _normalize_empty_string_options(module)
     if module.params["state"] == "absent" and module.params["wait"] and module.params["wait_timeout"] < 1:
         module.fail_json(msg="wait_timeout must be greater than zero.")
 
