@@ -12,6 +12,8 @@ action_groups:
     - devopsguru_resource_collection
     - devopsguru_resource_collection_info
     - nova_act_model_info
+    - nova_act_session
+    - nova_act_session_info
     - nova_act_workflow_definition
     - nova_act_workflow_definition_info
     - nova_act_workflow_run
