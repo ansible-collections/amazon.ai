@@ -1,0 +1,34 @@
+---
+# The filter makes no AWS calls: no credentials, no resources, nothing to tear down.
+
+- name: Recommend instance types through a template, by FQCN
+  ansible.builtin.assert:
+    that:
+      - "'7b' | amazon.ai.sagemaker_instance_recommendation == 'ml.g5.2xlarge'"
+      - "'7b' | amazon.ai.sagemaker_instance_recommendation(task_type='training') == 'ml.g5.48xlarge'"
+      - "'70b' | amazon.ai.sagemaker_instance_recommendation(precision='int8') == 'ml.g5.48xlarge'"
+      - "13 | amazon.ai.sagemaker_instance_recommendation == 'ml.g5.12xlarge'"
+
+- name: Recommend an instance for a full fine-tune larger than the largest instance
+  ansible.builtin.debug:
+    msg: "{{ '70b' | amazon.ai.sagemaker_instance_recommendation(task_type='training') }}"
+  register: too_large
+  ignore_errors: true
+
+- name: Assert the failure names the largest instance
+  ansible.builtin.assert:
+    that:
+      - too_large is failed
+      - "'ml.p5en.48xlarge (1128 GiB)' in too_large.msg"
+
+- name: Recommend an instance for an undefined input
+  ansible.builtin.debug:
+    msg: "{{ undefined_var | amazon.ai.sagemaker_instance_recommendation }}"
+  register: undefined_input
+  ignore_errors: true
+
+- name: Assert the failure names the undefined variable
+  ansible.builtin.assert:
+    that:
+      - undefined_input is failed
+      - "'undefined_var' in undefined_input.msg"
