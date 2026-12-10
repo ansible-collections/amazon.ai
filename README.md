@@ -70,6 +70,9 @@ Name | Description
 [amazon.ai.devopsguru_resource_collection](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.devopsguru_resource_collection_module.rst)|Manage DevOps Guru resource collections
 [amazon.ai.devopsguru_resource_collection_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.devopsguru_resource_collection_info_module.rst)|Fetch information about Amazon DevOps Guru resource collection
 [amazon.ai.nova_act_model_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_model_info_module.rst)|Gather information about Amazon Nova Act models
+[amazon.ai.nova_act_session](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_session_module.rst)|Create Amazon Nova Act sessions
+[amazon.ai.nova_act_session_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_session_info_module.rst)|Gather information about Amazon Nova Act sessions
+[amazon.ai.nova_act_step](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_step_module.rst)|Invoke one Amazon Nova Act step
 [amazon.ai.nova_act_workflow_definition](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_workflow_definition_module.rst)|Manage Amazon Nova Act workflow definitions
 [amazon.ai.nova_act_workflow_definition_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_workflow_definition_info_module.rst)|Gather information about Amazon Nova Act workflow definitions
 [amazon.ai.nova_act_workflow_run](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_workflow_run_module.rst)|Manage Amazon Nova Act workflow runs

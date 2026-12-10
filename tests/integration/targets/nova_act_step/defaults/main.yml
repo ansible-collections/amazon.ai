@@ -1,0 +1,4 @@
+workflow_definition_name: "nova-act-step-{{ tiny_prefix }}"
+client_compatibility_version: 1
+session_client_token: "{{ (tiny_prefix ~ '-step-session') | ansible.builtin.to_uuid }}"
+act_task: "Click the 'Ansible test' button."
