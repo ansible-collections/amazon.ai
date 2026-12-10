@@ -28,7 +28,7 @@ options:
       - The number of parameters of the model.
       - A string with a suffix V(b) for billions or V(m) for millions, in either case, such as V(7b), V(7.5B) or V(350m).
         A number without a suffix is a number of billions.
-      - Must be greater than zero.
+      - Must be a positive, finite string, integer or float. A null value, an empty string, a boolean or any other type makes the filter fail.
     type: raw
     required: true
   task_type:
@@ -47,8 +47,10 @@ options:
   family:
     description:
       - Restrict the choice to the instance types of one instance family of the ladder of the task.
+      - If omitted, no family restriction applies and all the instance types of the ladder of the task are considered.
       - V(p5en) is in the training ladder only.
     type: str
+    default: null
     choices: ["g5", "p4d", "p5", "p5en"]
 positional: _input
 notes:
@@ -103,6 +105,8 @@ _value:
   sample: "ml.g5.12xlarge"
 """
 
+from typing import Callable
+from typing import Dict
 from typing import Optional
 
 from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import (
@@ -122,5 +126,5 @@ def _sagemaker_instance_recommendation(
 
 
 class FilterModule:
-    def filters(self):
+    def filters(self) -> Dict[str, Callable[..., str]]:
         return {"sagemaker_instance_recommendation": _sagemaker_instance_recommendation}
