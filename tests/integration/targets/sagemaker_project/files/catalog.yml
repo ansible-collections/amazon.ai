@@ -1,0 +1,82 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Service Catalog portfolio and products for amazon.ai sagemaker_project integration tests
+Parameters:
+  Prefix:
+    Type: String
+  BucketName:
+    Type: String
+  PrincipalArn:
+    Type: String
+  TemplateV1Key:
+    Type: String
+  TemplateV2Key:
+    Type: String
+Resources:
+  Portfolio:
+    Type: AWS::ServiceCatalog::Portfolio
+    Properties:
+      DisplayName:
+        Fn::Sub: "${Prefix}-portfolio"
+      ProviderName: ansible-test
+  PrincipalAssociation:
+    Type: AWS::ServiceCatalog::PortfolioPrincipalAssociation
+    Properties:
+      PortfolioId:
+        Ref: Portfolio
+      PrincipalARN:
+        Ref: PrincipalArn
+      PrincipalType: IAM
+  Product1:
+    Type: AWS::ServiceCatalog::CloudFormationProduct
+    Properties:
+      Name:
+        Fn::Sub: "${Prefix}-product-1"
+      Owner: ansible-test
+      ProvisioningArtifactParameters:
+        - Name: v1
+          Info:
+            LoadTemplateFromURL:
+              Fn::Sub: "https://${BucketName}.s3.${AWS::Region}.amazonaws.com/${TemplateV1Key}"
+        - Name: v2
+          Info:
+            LoadTemplateFromURL:
+              Fn::Sub: "https://${BucketName}.s3.${AWS::Region}.amazonaws.com/${TemplateV2Key}"
+  Product2:
+    Type: AWS::ServiceCatalog::CloudFormationProduct
+    Properties:
+      Name:
+        Fn::Sub: "${Prefix}-product-2"
+      Owner: ansible-test
+      ProvisioningArtifactParameters:
+        - Name: v1
+          Info:
+            LoadTemplateFromURL:
+              Fn::Sub: "https://${BucketName}.s3.${AWS::Region}.amazonaws.com/${TemplateV1Key}"
+  Association1:
+    Type: AWS::ServiceCatalog::PortfolioProductAssociation
+    Properties:
+      PortfolioId:
+        Ref: Portfolio
+      ProductId:
+        Ref: Product1
+  Association2:
+    Type: AWS::ServiceCatalog::PortfolioProductAssociation
+    Properties:
+      PortfolioId:
+        Ref: Portfolio
+      ProductId:
+        Ref: Product2
+Outputs:
+  Product1Id:
+    Value:
+      Ref: Product1
+  Product1ArtifactIds:
+    Value:
+      Fn::GetAtt: [Product1, ProvisioningArtifactIds]
+  Product1ArtifactNames:
+    Value:
+      Fn::GetAtt: [Product1, ProvisioningArtifactNames]
+  Product2Id:
+    Value:
+      Ref: Product2

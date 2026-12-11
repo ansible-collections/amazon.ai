@@ -1,0 +1,18 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Minimal product for amazon.ai sagemaker_project integration tests (v1)
+Parameters:
+  SageMakerProjectName:
+    Type: String
+  SageMakerProjectId:
+    Type: String
+  ProjectNote:
+    Type: String
+    Default: default
+Resources:
+  NoteHandle:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Metadata:
+      Version: v1
+      Note:
+        Ref: ProjectNote

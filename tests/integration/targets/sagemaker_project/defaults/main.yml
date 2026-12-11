@@ -1,0 +1,16 @@
+---
+project_test_id: "{{ tiny_prefix }}"
+project_name: "ansible-test-proj-{{ project_test_id }}"
+project_secondary_name: "{{ project_name }}-b"
+project_bucket_name: "ansible-test-sagemaker-proj-{{ project_test_id }}-{{ aws_region }}"
+project_catalog_stack_name: "ansible-test-proj-catalog-{{ project_test_id }}"
+project_template_v1_key: product_v1.yml
+project_template_v2_key: product_v2.yml
+project_description: "Integration test project"
+project_description_updated: "Integration test project (updated)"
+project_tags:
+  Environment: integration
+  Owner: ansible-test
+project_tags_updated:
+  Environment: integration-updated
+  Stage: test

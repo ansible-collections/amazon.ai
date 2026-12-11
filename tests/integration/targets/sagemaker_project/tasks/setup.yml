@@ -1,0 +1,46 @@
+---
+- name: Get the caller identity
+  amazon.aws.aws_caller_info:
+  register: project_caller
+
+- name: Create S3 bucket for the product templates
+  amazon.aws.s3_bucket:
+    name: "{{ project_bucket_name }}"
+    state: present
+  register: project_bucket
+
+- name: Upload the product templates
+  amazon.aws.s3_object:
+    bucket: "{{ project_bucket_name }}"
+    object: "{{ item }}"
+    src: "{{ role_path }}/files/{{ item }}"
+    mode: put
+  loop:
+    - "{{ project_template_v1_key }}"
+    - "{{ project_template_v2_key }}"
+
+- name: Create the Service Catalog portfolio and products
+  amazon.aws.cloudformation:
+    stack_name: "{{ project_catalog_stack_name }}"
+    state: present
+    template_body: "{{ lookup('file', 'catalog.yml') }}"
+    template_parameters:
+      Prefix: "{{ project_name }}"
+      BucketName: "{{ project_bucket_name }}"
+      PrincipalArn: "{{ project_caller.arn }}"
+      TemplateV1Key: "{{ project_template_v1_key }}"
+      TemplateV2Key: "{{ project_template_v2_key }}"
+  register: project_catalog
+
+- name: Record the product and provisioning artifact ids
+  ansible.builtin.set_fact:
+    project_product_id: "{{ project_catalog.stack_outputs.Product1Id }}"
+    project_other_product_id: "{{ project_catalog.stack_outputs.Product2Id }}"
+    project_artifacts: >-
+      {{ dict(project_catalog.stack_outputs.Product1ArtifactNames.split('|')
+      | zip(project_catalog.stack_outputs.Product1ArtifactIds.split('|'))) }}
+
+- name: Record the provisioning artifact ids by version
+  ansible.builtin.set_fact:
+    project_artifact_v1: "{{ project_artifacts['v1'] }}"
+    project_artifact_v2: "{{ project_artifacts['v2'] }}"

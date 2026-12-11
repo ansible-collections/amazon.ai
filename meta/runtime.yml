@@ -46,6 +46,8 @@ action_groups:
     - sagemaker_notebook_instance_info
     - sagemaker_notebook_instance_lifecycle_config
     - sagemaker_notebook_instance_lifecycle_config_info
+    - sagemaker_project
+    - sagemaker_project_info
     - sagemaker_space
     - sagemaker_space_info
     - sagemaker_training_job
