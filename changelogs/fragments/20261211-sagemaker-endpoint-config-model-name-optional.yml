@@ -1,0 +1,5 @@
+minor_changes:
+  - >-
+    sagemaker_endpoint_config - ``model_name`` in ``production_variants`` is no longer required, so endpoints
+    that host inference components can be created
+    (https://github.com/ansible-collections/amazon.ai/pull/107).
