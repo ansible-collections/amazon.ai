@@ -1,0 +1,27 @@
+---
+- name: "Setup: Create the Kinesis data stream for stream delivery"
+  community.aws.kinesis_stream:
+    name: "{{ memory_stream_name }}"
+    shards: 1
+    wait: true
+  register: memory_stream
+
+- name: "Setup: Create the memory execution role"
+  amazon.aws.iam_role:
+    name: "{{ memory_role_name }}"
+    assume_role_policy_document: "{{ lookup('file', 'assume_role_bedrock_agentcore_memory.json') }}"
+    managed_policies:
+      - "arn:aws:iam::aws:policy/AmazonBedrockAgentCoreMemoryBedrockModelInferenceExecutionRolePolicy"
+      # Stream delivery validates that the execution role can write to the Kinesis data stream.
+      - "arn:aws:iam::aws:policy/AmazonKinesisFullAccess"
+    state: present
+  register: memory_role
+
+- name: "Setup: Save the role and stream ARNs"
+  ansible.builtin.set_fact:
+    memory_role_arn: "{{ memory_role.iam_role.arn }}"
+    memory_stream_arn: "{{ memory_stream.stream_arn }}"
+
+- name: "Setup: Wait for the IAM role to propagate"
+  ansible.builtin.pause:
+    seconds: 15

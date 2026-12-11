@@ -527,3 +527,21 @@ def feature_group_properties_to_update(existing: Dict[str, Any], desired: Dict[s
         if throughput_config:
             properties_to_update["throughput_config"] = throughput_config
     return properties_to_update
+
+
+def is_subset(desired: Any, current: Any) -> bool:
+    """
+    Report whether ``desired`` is contained in ``current``.
+
+    Dicts match when every desired key is present in current with a subset value, lists when they
+    have the same length and are pairwise subsets, and anything else on equality.
+    """
+    if isinstance(desired, dict):
+        if not isinstance(current, dict):
+            return False
+        return all(key in current and is_subset(value, current[key]) for key, value in desired.items())
+    if isinstance(desired, list):
+        if not isinstance(current, list) or len(desired) != len(current):
+            return False
+        return all(is_subset(d, c) for d, c in zip(desired, current))
+    return desired == current
