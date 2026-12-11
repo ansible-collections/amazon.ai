@@ -4517,14 +4517,14 @@ def test_inference_component_status_check_absent_waits_for_transitional_status(m
 
 @patch(f"{IC_MODULE}.describe_inference_component")
 @patch(f"{IC_MODULE}.wait_for_inference_component_status")
-def test_inference_component_status_check_absent_returns_none_when_component_disappears(mock_wait, mock_describe):
+def test_inference_component_status_check_absent_returns_empty_when_component_disappears(mock_wait, mock_describe):
     mock_describe.return_value = None
     module = MagicMock()
     module.check_mode = False
     module.params = {"inference_component_name": "ic", "wait": True}
     existing = {"InferenceComponentStatus": "Creating"}
 
-    assert _inference_component_status_check(MagicMock(), existing, "absent", module) is None
+    assert _inference_component_status_check(MagicMock(), existing, "absent", module) == {}
 
 
 @patch(f"{IC_MODULE}.describe_inference_component")
@@ -4540,6 +4540,33 @@ def test_inference_component_status_check_present_waits_for_transitional_status(
 
     assert _inference_component_status_check(client, existing, "present", module) is in_service
     mock_wait.assert_called_once_with(client, module)
+
+
+@pytest.mark.parametrize("check_mode,wait", [(True, True), (False, False)])
+@patch(f"{IC_MODULE}.wait_for_inference_component_status")
+def test_inference_component_status_check_present_returns_transitional_without_waiting(mock_wait, check_mode, wait):
+    existing = {"InferenceComponentStatus": "Creating"}
+    module = MagicMock()
+    module.check_mode = check_mode
+    module.params = {"inference_component_name": "ic", "wait": wait}
+
+    assert _inference_component_status_check(MagicMock(), existing, "present", module) is existing
+    module.exit_json.assert_not_called()
+    mock_wait.assert_not_called()
+
+
+@patch(f"{IC_MODULE}.describe_inference_component")
+@patch(f"{IC_MODULE}.wait_for_inference_component_status")
+def test_inference_component_status_check_absent_deleting_waits_until_gone(mock_wait, mock_describe):
+    mock_describe.return_value = None
+    module = MagicMock()
+    module.check_mode = False
+    module.params = {"inference_component_name": "ic", "wait": True}
+    client = MagicMock()
+
+    assert _inference_component_status_check(client, {"InferenceComponentStatus": "Deleting"}, "absent", module) == {}
+    mock_wait.assert_called_once_with(client, module, deleted=True)
+    module.exit_json.assert_not_called()
 
 
 @patch(f"{IC_MODULE}.wait_for_inference_component_status")

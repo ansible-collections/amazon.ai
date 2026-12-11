@@ -460,21 +460,19 @@ def _inference_component_result(client, name: str) -> Dict[str, Any]:
 
 def _inference_component_status_check(
     client, existing: Optional[Dict[str, Any]], state: str, module: AnsibleAWSModule
-) -> Optional[Dict[str, Any]]:
-    # Early exit, or wait, depending on the transient or failed status of an existing inference component.
+) -> Dict[str, Any]:
+    # Wait, or fail, depending on the transient or failed status of an existing inference component.
+    # Returns the current inference component, or {} when it does not exist (anymore).
     if not existing:
-        return existing
+        return {}
     name = module.params["inference_component_name"]
     status = existing["InferenceComponentStatus"]
     if state == "absent":
         if status == "Deleting":
-            if not module.check_mode and module.params["wait"]:
-                wait_for_inference_component_status(client, module, deleted=True)
-            module.exit_json(
-                changed=False,
-                inference_component={},
-                msg=f"Inference component {name} is already being deleted.",
-            )
+            if module.check_mode or not module.params["wait"]:
+                return existing
+            wait_for_inference_component_status(client, module, deleted=True)
+            return describe_inference_component(client, name) or {}
         if status in ("Creating", "Updating"):
             if not module.params["wait"]:
                 module.fail_json(
@@ -485,7 +483,7 @@ def _inference_component_status_check(
                 )
             if not module.check_mode:
                 wait_for_inference_component_status(client, module, settle=True)
-                return describe_inference_component(client, name)
+                return describe_inference_component(client, name) or {}
         return existing
     if status == "Deleting":
         module.fail_json(msg=f"Cannot update inference component {name} while it is being deleted.")
@@ -496,28 +494,28 @@ def _inference_component_status_check(
                 "Delete it and create it again."
             )
         )
-    if status in ("Creating", "Updating"):
-        if module.check_mode or not module.params["wait"]:
-            module.exit_json(
-                changed=False,
-                inference_component=_inference_component_result(client, name),
-                msg=f"Inference component {name} is currently in {status}.",
-            )
+    if status in ("Creating", "Updating") and not module.check_mode and module.params["wait"]:
         wait_for_inference_component_status(client, module)
-        return describe_inference_component(client, name)
+        return describe_inference_component(client, name) or {}
     return existing
 
 
-def _absent(module, client, name: str, existing: Optional[Dict[str, Any]]) -> None:
+def _absent(module, client, name: str, existing: Dict[str, Any]) -> None:
     if not existing:
         module.exit_json(changed=False, inference_component={}, msg=f"Inference component {name} does not exist.")
-    changed, msg = delete_inference_component(client, module)
-    if changed and not module.check_mode and module.params["wait"]:
+    if existing["InferenceComponentStatus"] == "Deleting":
+        module.exit_json(
+            changed=False,
+            inference_component={},
+            msg=f"Inference component {name} is already being deleted.",
+        )
+    msg = delete_inference_component(client, module)
+    if not module.check_mode and module.params["wait"]:
         wait_for_inference_component_status(client, module, deleted=True)
-    module.exit_json(changed=changed, inference_component={}, msg=msg)
+    module.exit_json(changed=True, inference_component={}, msg=msg)
 
 
-def _present(module, client, name: str, existing: Optional[Dict[str, Any]]) -> None:
+def _present(module, client, name: str, existing: Dict[str, Any]) -> None:
     if not existing:
         ensure_inference_component_model_specified(module)
         changed, msg = create_inference_component(client, module)
@@ -526,6 +524,14 @@ def _present(module, client, name: str, existing: Optional[Dict[str, Any]]) -> N
         if module.params["wait"]:
             wait_for_inference_component_status(client, module)
         module.exit_json(changed=changed, inference_component=_inference_component_result(client, name), msg=msg)
+
+    status = existing["InferenceComponentStatus"]
+    if status in ("Creating", "Updating"):
+        module.exit_json(
+            changed=False,
+            inference_component=_inference_component_result(client, name),
+            msg=f"Inference component {name} is currently in {status}.",
+        )
 
     ensure_inference_component_create_only_unchanged(existing, module)
     ensure_inference_component_single_specification(existing, module)

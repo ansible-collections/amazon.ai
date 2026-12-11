@@ -4413,7 +4413,7 @@ def update_inference_component(client, module, properties_to_update: Dict[str, A
     return True, f"Inference component {name} updated successfully."
 
 
-def delete_inference_component(client, module) -> Tuple[bool, str]:
+def delete_inference_component(client, module) -> str:
     """
     Delete a SageMaker inference component.
 
@@ -4422,13 +4422,13 @@ def delete_inference_component(client, module) -> Tuple[bool, str]:
         module: The Ansible module instance.
 
     Returns:
-        A tuple of (changed, message).
+        The message describing what was done.
     """
     name = module.params["inference_component_name"]
     if module.check_mode:
-        return True, f"Check mode: would have deleted inference component {name}."
+        return f"Check mode: would have deleted inference component {name}."
     client.delete_inference_component(InferenceComponentName=name)
-    return True, f"Inference component {name} deleted successfully."
+    return f"Inference component {name} deleted successfully."
 
 
 def reconcile_inference_component_tags(client, module, existing: Dict[str, Any]) -> bool:
