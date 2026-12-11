@@ -1,0 +1,18 @@
+---
+- name: SageMaker prebuilt ECR image lookup integration tests
+  # The lookup itself needs no credentials; only the test-only ecr_image_exists module calls AWS.
+  module_defaults:
+    ecr_image_exists:
+      access_key: "{{ aws_access_key }}"
+      secret_key: "{{ aws_secret_key }}"
+      session_token: "{{ security_token | default(omit) }}"
+      region: "{{ aws_region }}"
+  block:
+    - name: Exercise the lookup's filters and config shapes
+      ansible.builtin.include_tasks: lookup.yml
+
+    - name: Verify returned images exist in ECR
+      ansible.builtin.include_tasks: ecr.yml
+
+    - name: Exercise on_missing and input errors
+      ansible.builtin.include_tasks: errors.yml

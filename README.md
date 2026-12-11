@@ -57,6 +57,12 @@ Version 2.0.0 of this collection supports ``boto3 >= 1.38.0`` and ``botocore >= 
 
 ## Included content
 <!--start collection content-->
+### Lookup plugins
+Name | Description
+--- | ---
+[amazon.ai.sagemaker_endpoint_url](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.sagemaker_endpoint_url_lookup.rst)|Look up the invocation URL of a SageMaker endpoint
+[amazon.ai.sagemaker_prebuilt_ecr_image](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.sagemaker_prebuilt_ecr_image_lookup.rst)|Look up the ECR image URIs of prebuilt Amazon SageMaker AI containers
+
 ### Modules
 Name | Description
 --- | ---

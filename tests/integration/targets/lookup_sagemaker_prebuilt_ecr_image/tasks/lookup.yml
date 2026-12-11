@@ -1,0 +1,120 @@
+---
+# --- 1. Unfiltered framework lookup ---
+- name: Look up all PyTorch training images
+  ansible.builtin.set_fact:
+    pytorch_all: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training') }}"
+
+- name: Assert a deduplicated list of PyTorch training URIs, newest version first
+  ansible.builtin.assert:
+    that:
+      - pytorch_all | length > 1
+      - pytorch_all | unique | length == pytorch_all | length
+      # Old versions are published in the legacy sagemaker-pytorch repository.
+      - pytorch_all | reject('search', ecr_host_pattern ~ '(pytorch-training|sagemaker-pytorch):') | list == []
+      - (pytorch_all | first | regex_replace('^.*:([0-9.]+)-.*$', '\\1')) is version(pytorch_all | last | regex_replace('^.*:([0-9.]+)-.*$', '\\1'), '>')
+
+# --- 2. version filter ---
+- name: Look up PyTorch training images by concrete version, alias and version list
+  ansible.builtin.set_fact:
+    pytorch_version_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version]) }}"
+    pytorch_alias_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version_alias]) }}"
+    pytorch_other_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_other_version]) }}"
+    pytorch_both_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version, pytorch_other_version]) }}"
+
+- name: Assert the version filter narrows, resolves aliases and unions version lists
+  ansible.builtin.assert:
+    that:
+      - pytorch_version_images | length > 0
+      - pytorch_version_images | reject('search', ':' ~ (pytorch_version | regex_escape) ~ '-') | list == []
+      - pytorch_alias_images == pytorch_version_images
+      - pytorch_other_images | length > 0
+      - pytorch_both_images | sort == (pytorch_version_images + pytorch_other_images) | sort
+
+# --- 3. py_version filter ---
+- name: Look up PyTorch training images by py_version, in both accepted forms
+  ansible.builtin.set_fact:
+    pytorch_py_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version], py_version=pytorch_py_version) }}"
+    pytorch_py_dotted_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version], py_version=pytorch_py_version_dotted) }}"
+
+- name: Assert both py_version forms return the same images for that Python version
+  ansible.builtin.assert:
+    that:
+      - pytorch_py_images | length > 0
+      - pytorch_py_dotted_images == pytorch_py_images
+      - pytorch_py_images | reject('search', '-' ~ pytorch_py_version) | list == []
+
+# --- 4. processor filter ---
+- name: Look up PyTorch training images by processor
+  ansible.builtin.set_fact:
+    pytorch_cpu_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version], processor='cpu') }}"
+    pytorch_gpu_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='pytorch', region=aws_region, image_scope='training', version=[pytorch_version], processor='gpu') }}"
+
+- name: Assert the processor filter splits the version's images into cpu and gpu
+  ansible.builtin.assert:
+    that:
+      - pytorch_cpu_images | length > 0
+      - pytorch_gpu_images | length > 0
+      - pytorch_cpu_images | reject('search', '-cpu-') | list == []
+      - pytorch_gpu_images | reject('search', '-gpu-') | list == []
+      - (pytorch_cpu_images | length) + (pytorch_gpu_images | length) == pytorch_version_images | length
+
+# --- 5. Built-in algorithm ---
+- name: Look up the kmeans built-in algorithm image
+  ansible.builtin.set_fact:
+    kmeans_training: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='kmeans', region=aws_region, image_scope='training') }}"
+    kmeans_inference: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='kmeans', region=aws_region, image_scope='inference') }}"
+    kmeans_gpu: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='kmeans', region=aws_region, image_scope='training', processor='gpu') }}"
+
+- name: Assert one image shared by both scopes, with the processor filter ignored
+  ansible.builtin.assert:
+    that:
+      - kmeans_training | length == 1
+      - kmeans_training[0] is search(ecr_host_pattern ~ 'kmeans:1$')
+      - kmeans_inference == kmeans_training
+      - kmeans_gpu == kmeans_training
+
+# --- 6. Other config shapes ---
+- name: Look up the xgboost training image for a single version
+  ansible.builtin.set_fact:
+    xgboost_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework='xgboost', region=aws_region, image_scope='training', version=[xgboost_version]) }}"
+
+- name: Assert exactly one xgboost image
+  ansible.builtin.assert:
+    that:
+      - xgboost_images | length == 1
+      - xgboost_images[0] is search(ecr_host_pattern ~ 'sagemaker-xgboost:' ~ (xgboost_version | regex_escape) ~ '$')
+
+- name: Assert other config shapes return images from the expected repositories
+  ansible.builtin.assert:
+    that:
+      - shape_images | length > 0
+      - shape_images | reject('search', ecr_host_pattern) | list == []
+      - shape_images | map('regex_replace', repository_pattern, '\\1') | unique | difference(item.repositories) == []
+  vars:
+    shape_images: "{{ query('amazon.ai.sagemaker_prebuilt_ecr_image', framework=item.framework, region=aws_region, image_scope=item.image_scope) }}"
+  loop:
+    # HuggingFace nests leaves by base framework.
+    - framework: huggingface
+      image_scope: inference
+      repositories: [huggingface-pytorch-inference, huggingface-tensorflow-inference]
+    - framework: sklearn
+      image_scope: inference
+      repositories: [sagemaker-scikit-learn]
+    - framework: spark
+      image_scope: processing
+      repositories: [sagemaker-spark-processing]
+    - framework: tensorflow
+      image_scope: inference_graviton
+      repositories: [tensorflow-inference-graviton]
+    # chainer is a flat config.
+    - framework: chainer
+      image_scope: training
+      repositories: [sagemaker-chainer]
+    - framework: mxnet
+      image_scope: eia
+      repositories: [mxnet-inference-eia, sagemaker-mxnet-eia, sagemaker-mxnet-serving-eia]
+    - framework: autogluon
+      image_scope: inference
+      repositories: [autogluon-inference]
+  loop_control:
+    label: "{{ item.framework }} / {{ item.image_scope }}"
