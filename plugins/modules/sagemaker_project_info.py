@@ -42,7 +42,8 @@ options:
         type: str
         choices: [Ascending, Descending]
 notes:
-    - Required IAM actions include sagemaker:DescribeProject, sagemaker:ListProjects and sagemaker:ListTags.
+    - Required IAM actions include C(sagemaker:DescribeProject), C(sagemaker:ListProjects),
+      and C(sagemaker:ListTags).
 extends_documentation_fragment:
     - amazon.ai.common.modules
     - amazon.ai.region.modules
@@ -296,7 +297,6 @@ from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import list_pr
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import list_tags
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import project_to_snake_dict
 
-from ansible_collections.amazon.aws.plugins.module_utils.exceptions import AnsibleAWSError
 from ansible_collections.amazon.aws.plugins.module_utils.retries import AWSRetry
 from ansible_collections.amazon.aws.plugins.module_utils.transformation import scrub_none_parameters
 
@@ -346,12 +346,8 @@ def main() -> None:
     )
 
     try:
-        try:
-            client = module.client("sagemaker", retry_decorator=AWSRetry.jittered_backoff())
-        except (botocore.exceptions.ClientError, botocore.exceptions.BotoCoreError) as e:
-            module.fail_json_aws(e, msg="Failed to connect to AWS.")
-
-        if module.params.get("project_name"):
+        client = module.client("sagemaker", retry_decorator=AWSRetry.jittered_backoff())
+        if module.params.get("project_name") is not None:
             found = describe_project(client, module.params["project_name"])
             projects = [found] if found else []
         else:
@@ -362,13 +358,13 @@ def main() -> None:
         converted_projects = [
             project_to_snake_dict(project, list_tags(client, project["ProjectArn"])) for project in projects
         ]
-        module.exit_json(
-            changed=False,
-            msg=f"Retrieved {len(converted_projects)} SageMaker Project(s).",
-            projects=converted_projects,
-        )
-    except AnsibleAWSError as e:
-        module.fail_json_aws_error(e)
+    except (botocore.exceptions.ClientError, botocore.exceptions.BotoCoreError) as e:
+        module.fail_json_aws(e, msg="Failed to retrieve SageMaker Projects.")
+    module.exit_json(
+        changed=False,
+        msg=f"Retrieved {len(converted_projects)} SageMaker Project(s).",
+        projects=converted_projects,
+    )
 
 
 if __name__ == "__main__":

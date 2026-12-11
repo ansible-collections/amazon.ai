@@ -80,6 +80,7 @@ options:
             - Mutually exclusive with O(service_catalog_provisioning_details).
             - One of O(service_catalog_provisioning_details) or O(template_providers) is required to create a Project.
             - A Project cannot be switched between Service Catalog and a template provider after creation.
+            - Requires botocore >= 1.38.40.
         type: list
         elements: dict
         suboptions:
@@ -143,9 +144,9 @@ options:
         type: int
         default: 600
 notes:
-    - Required IAM actions include sagemaker:CreateProject, sagemaker:DescribeProject,
-      sagemaker:UpdateProject, sagemaker:DeleteProject, sagemaker:ListTags,
-      sagemaker:AddTags, and sagemaker:DeleteTags.
+    - Required IAM actions include C(sagemaker:CreateProject), C(sagemaker:DescribeProject),
+      C(sagemaker:UpdateProject), C(sagemaker:DeleteProject), C(sagemaker:ListTags),
+      C(sagemaker:AddTags), and C(sagemaker:DeleteTags).
     - Project creation, updates, and deletion are asynchronous lifecycle operations.
 extends_documentation_fragment:
     - amazon.ai.common.modules
@@ -384,7 +385,7 @@ project:
             type: str
             sample: "2025-01-01T12:00:00Z"
         tags:
-            description: The tags of the Project, returned only when O(tags) is set.
+            description: The tags of the Project, an empty dictionary when there are none.
             type: dict
             sample:
                 environment: "production"
@@ -415,6 +416,7 @@ from typing import Dict
 from typing import Optional
 from typing import Tuple
 
+from ansible_collections.amazon.ai.plugins.module_utils.botocore import validate_botocore_option
 from ansible_collections.amazon.ai.plugins.module_utils.modules import AnsibleAWSAIModule as AnsibleAWSModule
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import ProjectStatus
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import create_project
@@ -428,15 +430,13 @@ from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import reconci
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import update_project
 from ansible_collections.amazon.ai.plugins.module_utils.sagemaker import wait_for_project_status
 
-from ansible_collections.amazon.aws.plugins.module_utils.exceptions import AnsibleAWSError
 from ansible_collections.amazon.aws.plugins.module_utils.retries import AWSRetry
 
 
 def _project_result(client, module: AnsibleAWSModule, project: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if project is None:
         return {}
-    tags = list_tags(client, project["ProjectArn"]) if module.params.get("tags") is not None else None
-    return project_to_snake_dict(project, tags)
+    return project_to_snake_dict(project, list_tags(client, project["ProjectArn"]))
 
 
 def _project_status_check(
@@ -595,21 +595,19 @@ def main() -> None:
     if template_providers is not None and len(template_providers) != 1:
         module.fail_json(msg="template_providers must contain exactly one entry.")
 
-    try:
-        try:
-            client = module.client("sagemaker", retry_decorator=AWSRetry.jittered_backoff())
-        except (botocore.exceptions.ClientError, botocore.exceptions.BotoCoreError) as e:
-            module.fail_json_aws(e, msg="Failed to connect to AWS.")
+    validate_botocore_option(module, "template_providers", "1.38.40")
 
+    try:
+        client = module.client("sagemaker", retry_decorator=AWSRetry.jittered_backoff())
         existing = describe_project(client, module.params["project_name"])
         existing = _project_status_check(client, module, existing)
         if module.params["state"] == "absent":
             changed, result = _absent(client, module, existing)
         else:
             changed, result = _present(client, module, existing)
-        module.exit_json(changed=changed, **result)
-    except AnsibleAWSError as e:
-        module.fail_json_aws_error(e)
+    except (botocore.exceptions.ClientError, botocore.exceptions.BotoCoreError) as e:
+        module.fail_json_aws(e, msg="Failed to manage SageMaker Project.")
+    module.exit_json(changed=changed, **result)
 
 
 if __name__ == "__main__":

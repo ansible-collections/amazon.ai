@@ -442,6 +442,7 @@ Parameters
                         <div>Mutually exclusive with O(service_catalog_provisioning_details).</div>
                         <div>One of O(service_catalog_provisioning_details) or O(template_providers) is required to create a Project.</div>
                         <div>A Project cannot be switched between Service Catalog and a template provider after creation.</div>
+                        <div>Requires botocore &gt;= 1.38.40.</div>
                 </td>
             </tr>
                                 <tr>
@@ -639,7 +640,7 @@ Notes
 -----
 
 .. note::
-   - Required IAM actions include sagemaker:CreateProject, sagemaker:DescribeProject, sagemaker:UpdateProject, sagemaker:DeleteProject, sagemaker:ListTags, sagemaker:AddTags, and sagemaker:DeleteTags.
+   - Required IAM actions include ``sagemaker:CreateProject``, ``sagemaker:DescribeProject``, ``sagemaker:UpdateProject``, ``sagemaker:DeleteProject``, ``sagemaker:ListTags``, ``sagemaker:AddTags``, and ``sagemaker:DeleteTags``.
    - Project creation, updates, and deletion are asynchronous lifecycle operations.
    - **Caution:** For modules, environment variables and configuration files are read from the Ansible 'host' context and not the 'controller' context. As such, files may need to be explicitly copied to the 'host'.  For lookup and connection plugins, environment variables and configuration files are read from the Ansible 'controller' context and not the 'host' context.
    - The AWS SDK (boto3) that Ansible uses may also read defaults for credentials and other settings, such as the region, from its configuration files in the Ansible 'host' context (typically ``~/.aws/credentials``). See https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html for more information.
@@ -1351,7 +1352,7 @@ Common return values are documented `here <https://docs.ansible.com/projects/ans
                 </td>
                 <td></td>
                 <td>
-                            <div>The tags of the Project, returned only when O(tags) is set.</div>
+                            <div>The tags of the Project, an empty dictionary when there are none.</div>
                     <br/>
                         <div style="font-size: smaller"><b>Sample:</b></div>
                         <div style="font-size: smaller; color: blue; word-wrap: break-word; word-break: break-all;">{&#x27;environment&#x27;: &#x27;production&#x27;}</div>
