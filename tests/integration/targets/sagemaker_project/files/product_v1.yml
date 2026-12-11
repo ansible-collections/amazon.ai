@@ -10,10 +10,9 @@ Parameters:
     Type: String
     Default: default
 Resources:
-  NoteParameter:
-    Type: AWS::SSM::Parameter
-    Properties:
-      Type: String
-      Value:
+  NoteHandle:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Metadata:
+      Version: v1
+      Note:
         Ref: ProjectNote
-      Description: v1

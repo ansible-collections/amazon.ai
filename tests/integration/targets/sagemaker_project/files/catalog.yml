@@ -6,8 +6,6 @@ Parameters:
     Type: String
   BucketName:
     Type: String
-  LaunchRoleArn:
-    Type: String
   PrincipalArn:
     Type: String
   TemplateV1Key:
@@ -69,26 +67,6 @@ Resources:
         Ref: Portfolio
       ProductId:
         Ref: Product2
-  LaunchConstraint1:
-    Type: AWS::ServiceCatalog::LaunchRoleConstraint
-    DependsOn: Association1
-    Properties:
-      PortfolioId:
-        Ref: Portfolio
-      ProductId:
-        Ref: Product1
-      RoleArn:
-        Ref: LaunchRoleArn
-  LaunchConstraint2:
-    Type: AWS::ServiceCatalog::LaunchRoleConstraint
-    DependsOn: Association2
-    Properties:
-      PortfolioId:
-        Ref: Portfolio
-      ProductId:
-        Ref: Product2
-      RoleArn:
-        Ref: LaunchRoleArn
 Outputs:
   Product1Id:
     Value:

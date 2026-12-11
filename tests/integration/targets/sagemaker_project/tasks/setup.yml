@@ -19,19 +19,6 @@
     - "{{ project_template_v1_key }}"
     - "{{ project_template_v2_key }}"
 
-- name: Create the Service Catalog launch role
-  amazon.aws.iam_role:
-    name: "{{ project_role_name }}"
-    assume_role_policy_document: "{{ lookup('file', 'assume_role_sagemaker_project.json') }}"
-    state: present
-    managed_policies:
-      - arn:aws:iam::aws:policy/AdministratorAccess
-  register: project_role
-
-- name: Wait for IAM role to propagate
-  ansible.builtin.pause:
-    seconds: 15
-
 - name: Create the Service Catalog portfolio and products
   amazon.aws.cloudformation:
     stack_name: "{{ project_catalog_stack_name }}"
@@ -40,7 +27,6 @@
     template_parameters:
       Prefix: "{{ project_name }}"
       BucketName: "{{ project_bucket_name }}"
-      LaunchRoleArn: "{{ project_role.iam_role.arn }}"
       PrincipalArn: "{{ project_caller.arn }}"
       TemplateV1Key: "{{ project_template_v1_key }}"
       TemplateV2Key: "{{ project_template_v2_key }}"

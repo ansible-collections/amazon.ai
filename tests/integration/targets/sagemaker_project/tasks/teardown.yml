@@ -17,12 +17,6 @@
     state: absent
   ignore_errors: true
 
-- name: Delete the launch role
-  amazon.aws.iam_role:
-    name: "{{ project_role_name }}"
-    state: absent
-  ignore_errors: true
-
 - name: Delete the product templates
   amazon.aws.s3_object:
     bucket: "{{ project_bucket_name }}"
