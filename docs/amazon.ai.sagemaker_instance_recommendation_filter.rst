@@ -8,7 +8,7 @@ amazon.ai.sagemaker_instance_recommendation
 **Recommend a SageMaker instance type for a model of a given size**
 
 
-Version added: 3.0.0
+Version added: 2.1.0
 
 .. contents::
    :local:
@@ -21,7 +21,7 @@ Synopsis
 - Parameters are counted in decimal, so V(7b) is 7 x 10^9 parameters. Memory is compared in GiB (bytes / 2^30), the unit of the accelerator memory column in the EC2 instance type specifications.
 - For O(task_type=inference), the memory needed is the number of parameters multiplied by the bytes per parameter of O(precision) (V(fp32) 4, V(fp16) 2, V(bf16) 2, V(int8) 1) and by an overhead factor of 1.4 for the KV cache, activations and runtime.
 - For O(task_type=training), the memory needed is the number of parameters multiplied by 20 bytes, which is a full fine-tune with mixed precision and the Adam optimizer. Activations are not included, and O(precision) is ignored.
-- The first instance type of the ordered ladder of the task whose accelerator memory is greater than or equal to the memory needed is returned. The inference ladder is V(ml.g5.2xlarge) (22 GiB), V(ml.g5.12xlarge) (89 GiB), V(ml.g5.48xlarge) (178 GiB), V(ml.p4d.24xlarge) (320 GiB) and V(ml.p5.48xlarge) (640 GiB). The training ladder is the same, followed by V(ml.p5en.48xlarge) (1128 GiB).
+- The first instance type of the ordered ladder whose accelerator memory is greater than or equal to the memory needed is returned. The ladder, the same for both tasks, is V(ml.g5.2xlarge) (22 GiB), V(ml.g5.12xlarge) (89 GiB), V(ml.g5.48xlarge) (178 GiB), V(ml.p4d.24xlarge) (320 GiB), V(ml.p5.48xlarge) (640 GiB) and V(ml.p5en.48xlarge) (1128 GiB).
 - The result is a heuristic memory estimate for a single instance. It assumes that the model is split across the GPUs of the instance, with tensor parallelism for inference and sharded training state (FSDP or DeepSpeed ZeRO-3) for training.
 - Host vCPU, RAM, network and price are not considered, and the filter does not check that the instance type is offered in the Region of the user.
 - The filter fails when no instance type considered is large enough.
@@ -82,9 +82,8 @@ Parameters
                     <td>
                     </td>
                 <td>
-                        <div>Restrict the choice to the instance types of one instance family of the ladder of the task.</div>
-                        <div>If omitted, no family restriction applies and all the instance types of the ladder of the task are considered.</div>
-                        <div>V(p5en) is in the training ladder only.</div>
+                        <div>Restrict the choice to the instance types of one instance family of the ladder.</div>
+                        <div>If omitted, no family restriction applies and all the instance types of the ladder are considered.</div>
                 </td>
             </tr>
             <tr>
@@ -143,7 +142,8 @@ Notes
    - The accelerator memory of each instance type comes from the EC2 accelerated computing instance specifications at https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html.
    - The 20 bytes per parameter for training come from https://docs.aws.amazon.com/sagemaker/latest/dg/model-parallel-intro-v2.html.
    - The bytes per parameter for inference come from https://docs.djl.ai/master/docs/serving/serving/docs/lmi/deployment_guide/instance-type-selection.html.
-   - The overhead factor of 1.4 for inference is not an AWS figure. It is chosen so that the results match the instance type selection table of the Large Model Inference (LMI) deployment guide and the default inference instance types of SageMaker JumpStart.
+   - The overhead factor of 1.4 for inference is not an AWS figure. It is chosen so that each estimate falls in the same accelerator memory tier as an instance type that the instance type selection table of the Large Model Inference (LMI) deployment guide, or the default inference instance type of SageMaker JumpStart, gives for that model size.
+   - Within a tier, the filter returns the smallest instance type, so it can differ from those recommendations. For a 7 billion parameter model, the LMI table gives V(ml.g5.4xlarge) and the filter returns V(ml.g5.2xlarge), both with one A10G GPU.
    - O(task_type=training) sizes a full fine-tune. The default fine-tunes of SageMaker JumpStart use LoRA and run on smaller instance types. A full fine-tune of a model larger than about 60 billion parameters needs multi-node training, which this filter does not size.
    - For recommendations measured on real endpoints, use SageMaker Inference Recommender.
 

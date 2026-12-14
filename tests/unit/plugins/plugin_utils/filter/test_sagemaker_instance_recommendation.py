@@ -2,17 +2,15 @@
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
 import pytest
-from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import ALL_FAMILIES
+from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import FAMILIES
 from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import GIB
-from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import INFERENCE_LADDER
 from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import (
     INSTANCE_MEMORY_GIB,
 )
-from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import TRAINING_LADDER
+from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import LADDER
 from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import (
     estimate_memory_gib,
 )
-from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import families
 from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import parse_model_size
 from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instance_recommendation import (
     recommend_instance_type,
@@ -23,17 +21,14 @@ from ansible_collections.amazon.ai.plugins.plugin_utils.filter.sagemaker_instanc
 # -----------------------
 
 
-def test_ladders_are_sorted_by_memory_and_known():
-    for ladder in (INFERENCE_LADDER, TRAINING_LADDER):
-        memories = [INSTANCE_MEMORY_GIB[i] for i in ladder]
-        assert memories == sorted(memories)
-        assert len(set(memories)) == len(memories)
+def test_ladder_is_sorted_by_memory():
+    memories = [INSTANCE_MEMORY_GIB[i] for i in LADDER]
+    assert memories == sorted(memories)
+    assert len(set(memories)) == len(memories)
 
 
 def test_families():
-    assert families("inference") == ("g5", "p4d", "p5")
-    assert families("training") == ("g5", "p4d", "p5", "p5en")
-    assert ALL_FAMILIES == ("g5", "p4d", "p5", "p5en")
+    assert FAMILIES == ("g5", "p4d", "p5", "p5en")
 
 
 # -----------------------
@@ -124,10 +119,14 @@ def test_estimate_memory_gib_training_ignores_precision(precision):
         ("70b", {}, "ml.p4d.24xlarge"),
         ("180b", {}, "ml.p5.48xlarge"),
         ("245b", {}, "ml.p5.48xlarge"),
+        ("246b", {}, "ml.p5en.48xlarge"),
+        ("300b", {}, "ml.p5en.48xlarge"),
+        ("432.5b", {}, "ml.p5en.48xlarge"),
         ("7b", {"precision": "fp32"}, "ml.g5.12xlarge"),
         ("70b", {"precision": "int8"}, "ml.g5.48xlarge"),
         ("70b", {"precision": "fp32"}, "ml.p5.48xlarge"),
         ("7b", {"family": "p5"}, "ml.p5.48xlarge"),
+        ("7b", {"family": "p5en"}, "ml.p5en.48xlarge"),
         ("350m", {"task_type": "training"}, "ml.g5.2xlarge"),
         ("7b", {"task_type": "training"}, "ml.g5.48xlarge"),
         ("13b", {"task_type": "training"}, "ml.p4d.24xlarge"),
@@ -142,10 +141,10 @@ def test_recommend_instance_type_worked_examples(model_size, kwargs, expected):
 @pytest.mark.parametrize(
     "model_size,kwargs,match",
     [
-        ("246b", {}, r"641\.5 GiB.*ml\.p5\.48xlarge \(640 GiB\)"),
+        ("432.6b", {}, r"1128\.1 GiB.*ml\.p5en\.48xlarge \(1128 GiB\)"),
+        ("300b", {"precision": "fp32"}, r"1564\.6 GiB.*ml\.p5en\.48xlarge \(1128 GiB\)"),
         ("60.6b", {"task_type": "training"}, r"1128\.8 GiB.*ml\.p5en\.48xlarge \(1128 GiB\)"),
         ("70b", {"task_type": "training"}, r"1303\.9 GiB.*multi-node training.*LoRA/QLoRA"),
-        ("7b", {"family": "p5en"}, r"family 'p5en' is not offered for task_type 'inference'; accepted: g5, p4d, p5"),
     ],
 )
 def test_recommend_instance_type_worked_example_errors(model_size, kwargs, match):
@@ -166,6 +165,7 @@ def test_recommend_instance_type_worked_example_errors(model_size, kwargs, match
         ("35b", "inference", "ml.g5.48xlarge"),
         ("70b", "inference", "ml.p4d.24xlarge"),
         ("180b", "inference", "ml.p5.48xlarge"),
+        ("300b", "inference", "ml.p5en.48xlarge"),
         ("1b", "training", "ml.g5.2xlarge"),
         ("4b", "training", "ml.g5.12xlarge"),
         ("7b", "training", "ml.g5.48xlarge"),
@@ -193,6 +193,8 @@ def test_recommend_instance_type_reaches_every_ladder_entry(model_size, task_typ
         ("122.712b", "inference", "ml.p4d.24xlarge"),
         ("122.714b", "inference", "ml.p5.48xlarge"),
         ("245.426b", "inference", "ml.p5.48xlarge"),
+        ("245.428b", "inference", "ml.p5en.48xlarge"),
+        ("432.564b", "inference", "ml.p5en.48xlarge"),
         ("1.18b", "training", "ml.g5.2xlarge"),
         ("1.182b", "training", "ml.g5.12xlarge"),
         ("4.777b", "training", "ml.g5.12xlarge"),
@@ -213,7 +215,7 @@ def test_recommend_instance_type_both_sides_of_each_transition(model_size, task_
 @pytest.mark.parametrize(
     "model_size,task_type,largest",
     [
-        ("245.428b", "inference", r"ml\.p5\.48xlarge \(640 GiB\)"),
+        ("432.566b", "inference", r"ml\.p5en\.48xlarge \(1128 GiB\)"),
         ("60.56b", "training", r"ml\.p5en\.48xlarge \(1128 GiB\)"),
     ],
 )
@@ -242,6 +244,7 @@ def test_recommend_instance_type_exact_fit(model_size, expected_gib, expected):
         ("inference", "g5", "ml.g5.2xlarge"),
         ("inference", "p4d", "ml.p4d.24xlarge"),
         ("inference", "p5", "ml.p5.48xlarge"),
+        ("inference", "p5en", "ml.p5en.48xlarge"),
         ("training", "g5", "ml.g5.2xlarge"),
         ("training", "p4d", "ml.p4d.24xlarge"),
         ("training", "p5", "ml.p5.48xlarge"),

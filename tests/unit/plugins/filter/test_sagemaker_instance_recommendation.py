@@ -57,7 +57,7 @@ def test_filter_converts_helper_errors_to_ansible_filter_error(sagemaker_instanc
         ("seven", {}, "model size 'seven' is not valid"),
         (None, {}, "got NoneType"),
         ("70b", {"task_type": "training"}, r"ml\.p5en\.48xlarge \(1128 GiB\)"),
-        ("7b", {"family": "p5en"}, "family 'p5en' is not offered for task_type 'inference'"),
+        ("7b", {"family": "g6"}, "family 'g6' is not one of: g5, p4d, p5, p5en"),
     ],
 )
 def test_filter_reports_invalid_input(sagemaker_instance_recommendation, value, kwargs, match):

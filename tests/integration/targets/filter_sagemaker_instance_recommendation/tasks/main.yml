@@ -8,6 +8,7 @@
       - "'7b' | amazon.ai.sagemaker_instance_recommendation(task_type='training') == 'ml.g5.48xlarge'"
       - "'70b' | amazon.ai.sagemaker_instance_recommendation(precision='int8') == 'ml.g5.48xlarge'"
       - "13 | amazon.ai.sagemaker_instance_recommendation == 'ml.g5.12xlarge'"
+      - "'300b' | amazon.ai.sagemaker_instance_recommendation == 'ml.p5en.48xlarge'"
 
 - name: Recommend an instance for a full fine-tune larger than the largest instance
   ansible.builtin.debug:

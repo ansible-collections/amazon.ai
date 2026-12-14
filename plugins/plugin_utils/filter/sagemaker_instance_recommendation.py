@@ -24,17 +24,9 @@ INSTANCE_MEMORY_GIB = {
     "ml.p5en.48xlarge": 1128,
 }
 
-# Candidate instances per task, smallest first.
-INFERENCE_LADDER = (
-    "ml.g5.2xlarge",
-    "ml.g5.12xlarge",
-    "ml.g5.48xlarge",
-    "ml.p4d.24xlarge",
-    "ml.p5.48xlarge",
-)
-TRAINING_LADDER = INFERENCE_LADDER + ("ml.p5en.48xlarge",)
-LADDERS = {"inference": INFERENCE_LADDER, "training": TRAINING_LADDER}
-TASK_TYPES = tuple(LADDERS)
+# Candidate instances for both tasks, smallest first.
+LADDER = tuple(INSTANCE_MEMORY_GIB)
+TASK_TYPES = ("inference", "training")
 
 # Weight bytes per parameter by precision:
 # https://docs.djl.ai/master/docs/serving/serving/docs/lmi/deployment_guide/instance-type-selection.html
@@ -45,8 +37,8 @@ BYTES_PER_PARAM = {"fp32": 4, "fp16": 2, "bf16": 2, "int8": 1}
 TRAINING_BYTES_PER_PARAM = 20
 
 # Headroom over the weights for KV cache, activations and runtime. Not an AWS figure: chosen so every
-# row of the LMI instance-selection table (URL above) maps to one of the instances it lists, and the
-# JumpStart Llama-3.1 8B inference default (22 GiB) holds.
+# row of the LMI instance-selection table (URL above) falls in the accelerator-memory tier of an instance
+# it lists, and the JumpStart Llama-3.1 8B inference default (22 GiB) holds.
 INFERENCE_OVERHEAD = 1.4
 
 GIB = 2**30
@@ -61,12 +53,7 @@ def instance_family(instance_type: str) -> str:
     return instance_type.split(".")[1]
 
 
-def families(task_type: str) -> Tuple[str, ...]:
-    """Return the instance families in a task's ladder, in ladder order."""
-    return tuple(dict.fromkeys(instance_family(i) for i in LADDERS[task_type]))
-
-
-ALL_FAMILIES = tuple(dict.fromkeys(f for task in TASK_TYPES for f in families(task)))
+FAMILIES = tuple(dict.fromkeys(instance_family(i) for i in LADDER))
 
 
 def parse_model_size(value) -> float:
@@ -123,15 +110,10 @@ def recommend_instance_type(
     _check_choice("task_type", task_type, TASK_TYPES)
     _check_choice("precision", precision, tuple(BYTES_PER_PARAM))
     if family is not None:
-        _check_choice("family", family, ALL_FAMILIES)
-        if family not in families(task_type):
-            raise ValueError(
-                f"family {family!r} is not offered for task_type {task_type!r}; "
-                f"accepted: {', '.join(families(task_type))}"
-            )
+        _check_choice("family", family, FAMILIES)
 
     estimate = estimate_memory_gib(parse_model_size(model_size), task_type, precision)
-    candidates = [i for i in LADDERS[task_type] if family is None or instance_family(i) == family]
+    candidates = [i for i in LADDER if family is None or instance_family(i) == family]
     for instance_type in candidates:
         if INSTANCE_MEMORY_GIB[instance_type] >= estimate:
             return instance_type
