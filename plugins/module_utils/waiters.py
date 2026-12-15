@@ -210,6 +210,61 @@ feature_group_data = {
     },
 }
 
+# botocore ships no project waiters. DescribeProject documents no errors; a missing project surfaces as a
+# ValidationException whose message says it does not exist. Error acceptors match the code only, so a
+# ValidationException is not treated as a successful delete here — wait_for_project_status() checks the
+# message. ResourceNotFound is kept defensively.
+project_data = {
+    "version": 2,
+    "waiters": {
+        "ProjectCreated": {
+            "description": "Wait until a SageMaker Project is created",
+            "delay": 10,
+            "maxAttempts": 60,
+            "operation": "DescribeProject",
+            "acceptors": [
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "CreateCompleted", "state": "success"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "CreateFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "UpdateFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteInProgress", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteCompleted", "state": "failure"},
+                {"matcher": "error", "expected": "ResourceNotFound", "state": "failure"},
+            ],
+        },
+        "ProjectUpdated": {
+            "description": "Wait until a SageMaker Project is updated",
+            "delay": 10,
+            "maxAttempts": 60,
+            "operation": "DescribeProject",
+            "acceptors": [
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "UpdateCompleted", "state": "success"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "UpdateFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "CreateFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteInProgress", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteCompleted", "state": "failure"},
+                {"matcher": "error", "expected": "ResourceNotFound", "state": "failure"},
+            ],
+        },
+        "ProjectDeleted": {
+            "description": "Wait until a SageMaker Project is deleted",
+            "delay": 10,
+            "maxAttempts": 60,
+            "operation": "DescribeProject",
+            "acceptors": [
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteCompleted", "state": "success"},
+                {"matcher": "error", "expected": "ResourceNotFound", "state": "success"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteFailed", "state": "failure"},
+            ],
+        },
+    },
+}
+
+
+def project_model(name: str) -> Any:
+    return core_waiter.WaiterModel(waiter_config=project_data).get_waiter(name)
+
 
 def model_package_group_model(name: str) -> Any:
     return core_waiter.WaiterModel(waiter_config=model_package_group_data).get_waiter(name)
@@ -303,6 +358,30 @@ waiters_by_name = {
         "feature_group_updated",
         feature_group_model("FeatureGroupUpdated"),
         core_waiter.NormalizedOperationMethod(sagemaker.describe_feature_group),
+    ),
+    (
+        "SageMaker",
+        "project_created",
+    ): lambda sagemaker: core_waiter.Waiter(
+        "project_created",
+        project_model("ProjectCreated"),
+        core_waiter.NormalizedOperationMethod(sagemaker.describe_project),
+    ),
+    (
+        "SageMaker",
+        "project_updated",
+    ): lambda sagemaker: core_waiter.Waiter(
+        "project_updated",
+        project_model("ProjectUpdated"),
+        core_waiter.NormalizedOperationMethod(sagemaker.describe_project),
+    ),
+    (
+        "SageMaker",
+        "project_deleted",
+    ): lambda sagemaker: core_waiter.Waiter(
+        "project_deleted",
+        project_model("ProjectDeleted"),
+        core_waiter.NormalizedOperationMethod(sagemaker.describe_project),
     ),
 }
 

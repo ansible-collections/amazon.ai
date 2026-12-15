@@ -110,6 +110,19 @@ class SpaceStatus(str, Enum):
     DELETED = "Deleted"
 
 
+class ProjectStatus(str, Enum):
+    PENDING = "Pending"
+    CREATE_IN_PROGRESS = "CreateInProgress"
+    CREATE_COMPLETED = "CreateCompleted"
+    CREATE_FAILED = "CreateFailed"
+    UPDATE_IN_PROGRESS = "UpdateInProgress"
+    UPDATE_COMPLETED = "UpdateCompleted"
+    UPDATE_FAILED = "UpdateFailed"
+    DELETE_IN_PROGRESS = "DeleteInProgress"
+    DELETE_COMPLETED = "DeleteCompleted"
+    DELETE_FAILED = "DeleteFailed"
+
+
 @AWSRetry.jittered_backoff(retries=10)
 def list_tags(client, resource_arn: str) -> Dict[str, str]:
     paginator = client.get_paginator("list_tags")
@@ -647,6 +660,252 @@ def reconcile_sagemaker_tags(client, module, resource_arn: str) -> bool:
         )
 
     return True
+
+
+def _is_project_missing(error: Dict[str, Any]) -> bool:
+    """Whether a boto3 error dict ({"Code": ..., "Message": ...}) reports a missing Project.
+
+    DescribeProject, UpdateProject and DeleteProject document no not-found error. A missing Project
+    surfaces as a ValidationException whose message says it does not exist; ResourceNotFound is
+    accepted defensively.
+    """
+    code = error.get("Code")
+    if code == "ResourceNotFound":
+        return True
+    return code == "ValidationException" and "does not exist" in error.get("Message", "")
+
+
+@AWSRetry.jittered_backoff(retries=10)
+def describe_project(client, project_name: str) -> Optional[Dict[str, Any]]:
+    """Retrieve details for a SageMaker Project, or None if it does not exist."""
+    try:
+        project = client.describe_project(ProjectName=project_name)
+    except is_boto3_error_code(["ResourceNotFound", "ValidationException"]) as e:
+        if not _is_project_missing(e.response.get("Error", {})):
+            raise
+        return None
+    project.pop("ResponseMetadata", None)
+    return project
+
+
+@AWSRetry.jittered_backoff(retries=10)
+def _list_projects_page(client, **params: Any) -> Dict[str, Any]:
+    return client.list_projects(**params)
+
+
+def list_projects(client, **params: Any) -> List[Dict[str, Any]]:
+    """Retrieve every SageMaker Project summary matching the filters."""
+    projects: List[Dict[str, Any]] = []
+    while True:
+        page = _list_projects_page(client, **params)
+        projects.extend(page.get("ProjectSummaryList", []))
+        next_token = page.get("NextToken")
+        if not next_token:
+            return projects
+        params["NextToken"] = next_token
+
+
+def project_to_snake_dict(project: Dict[str, Any], tags: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Convert a DescribeProject response to snake_case, keeping tags as a plain dict."""
+    result = camel_dict_to_snake_dict(project, ignore_list=["tags"])
+    if tags is not None:
+        result["tags"] = tags
+    return result
+
+
+def _project_key_values(items: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    return [snake_dict_to_camel_dict(scrub_none_parameters(item), capitalize_first=True) for item in items]
+
+
+def _project_template_providers(providers: List[Dict[str, Any]], for_update: bool = False) -> List[Dict[str, Any]]:
+    """Convert template_providers to the API shape; RoleARN is only accepted on create."""
+    converted = []
+    for provider in providers:
+        cfn = scrub_none_parameters(provider["cfn_template_provider"])
+        item: Dict[str, Any] = {"TemplateName": cfn["template_name"], "TemplateURL": cfn["template_url"]}
+        if cfn.get("role_arn") and not for_update:
+            item["RoleARN"] = cfn["role_arn"]
+        if cfn.get("parameters") is not None:
+            item["Parameters"] = _project_key_values(cfn["parameters"])
+        converted.append({"CfnTemplateProvider": item})
+    return converted
+
+
+def _build_project_params(module) -> Dict[str, Any]:
+    """Build the boto3 CreateProject request parameters from module params."""
+    params: Dict[str, Any] = {
+        "ProjectName": module.params["project_name"],
+        "ProjectDescription": module.params.get("project_description"),
+    }
+    sc_details = module.params.get("service_catalog_provisioning_details")
+    if sc_details:
+        sc_details = scrub_none_parameters(sc_details)
+        params["ServiceCatalogProvisioningDetails"] = snake_dict_to_camel_dict(
+            {key: value for key, value in sc_details.items() if key != "provisioning_parameters"},
+            capitalize_first=True,
+        )
+        if sc_details.get("provisioning_parameters") is not None:
+            params["ServiceCatalogProvisioningDetails"]["ProvisioningParameters"] = _project_key_values(
+                sc_details["provisioning_parameters"]
+            )
+    if module.params.get("template_providers"):
+        params["TemplateProviders"] = _project_template_providers(module.params["template_providers"])
+    if module.params.get("tags"):
+        params["Tags"] = ansible_dict_to_boto3_tag_list(module.params["tags"])
+    return scrub_none_parameters(params)
+
+
+def _key_value_dict(items: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    return {item["Key"]: item.get("Value", "") for item in items or []}
+
+
+def _existing_project_template(existing: Dict[str, Any]) -> Dict[str, Any]:
+    details = existing.get("TemplateProviderDetails") or []
+    return details[0].get("CfnTemplateProviderDetail", {}) if details else {}
+
+
+def ensure_project_create_only_unchanged(module, existing: Dict[str, Any]) -> None:
+    """Fail when a create-only setting differs from the existing Project."""
+    name = module.params["project_name"]
+    sc_details = module.params.get("service_catalog_provisioning_details")
+    template_providers = module.params.get("template_providers")
+    existing_sc = existing.get("ServiceCatalogProvisioningDetails")
+    existing_template = _existing_project_template(existing)
+
+    if sc_details and not existing_sc:
+        module.fail_json(msg=f"Project {name} was not created from a Service Catalog product and cannot be switched.")
+    if template_providers and not existing_template:
+        module.fail_json(msg=f"Project {name} was not created from a template provider and cannot be switched.")
+
+    differing = []
+    if sc_details:
+        if sc_details["product_id"] != existing_sc.get("ProductId"):
+            differing.append("service_catalog_provisioning_details.product_id")
+        if sc_details.get("path_id") is not None and sc_details["path_id"] != existing_sc.get("PathId"):
+            differing.append("service_catalog_provisioning_details.path_id")
+    if template_providers:
+        desired = template_providers[0]["cfn_template_provider"]
+        if desired["template_name"] != existing_template.get("TemplateName"):
+            differing.append("template_providers.cfn_template_provider.template_name")
+        if desired.get("role_arn") is not None and desired["role_arn"] != existing_template.get("RoleARN"):
+            differing.append("template_providers.cfn_template_provider.role_arn")
+    if differing:
+        module.fail_json(msg=f"Project {name} cannot be updated in place; create-only settings differ: {differing}.")
+
+
+def project_needs_update(existing: Dict[str, Any], module) -> Dict[str, Any]:
+    """Return the UpdateProject parameters needed to reach the desired state, or an empty dict."""
+    properties_to_update: Dict[str, Any] = {}
+    description = module.params.get("project_description")
+    if description is not None and description != existing.get("ProjectDescription", ""):
+        properties_to_update["ProjectDescription"] = description
+
+    sc_details = module.params.get("service_catalog_provisioning_details")
+    if sc_details:
+        existing_sc = existing.get("ServiceCatalogProvisioningDetails", {})
+        artifact_id = sc_details.get("provisioning_artifact_id")
+        parameters = sc_details.get("provisioning_parameters")
+        artifact_differs = artifact_id is not None and artifact_id != existing_sc.get("ProvisioningArtifactId")
+        parameters_differ = parameters is not None and _key_value_dict(_project_key_values(parameters)) != (
+            _key_value_dict(existing_sc.get("ProvisioningParameters"))
+        )
+        if artifact_differs or parameters_differ:
+            update_details: Dict[str, Any] = {}
+            if artifact_id is not None:
+                update_details["ProvisioningArtifactId"] = artifact_id
+            if parameters is not None:
+                update_details["ProvisioningParameters"] = _project_key_values(parameters)
+            properties_to_update["ServiceCatalogProvisioningUpdateDetails"] = update_details
+
+    template_providers = module.params.get("template_providers")
+    if template_providers:
+        existing_template = _existing_project_template(existing)
+        desired = template_providers[0]["cfn_template_provider"]
+        parameters = desired.get("parameters")
+        url_differs = desired["template_url"] != existing_template.get("TemplateURL")
+        parameters_differ = parameters is not None and _key_value_dict(_project_key_values(parameters)) != (
+            _key_value_dict(existing_template.get("Parameters"))
+        )
+        if url_differs or parameters_differ:
+            properties_to_update["TemplateProvidersToUpdate"] = _project_template_providers(
+                template_providers, for_update=True
+            )
+    return properties_to_update
+
+
+def wait_for_project_status(client, module, project_name: str, status: ProjectStatus) -> None:
+    """Wait for a Project to reach a status using a custom botocore waiter."""
+    waiter_names = {
+        ProjectStatus.CREATE_COMPLETED: "project_created",
+        ProjectStatus.UPDATE_COMPLETED: "project_updated",
+        ProjectStatus.DELETE_COMPLETED: "project_deleted",
+    }
+    delay = 10
+    max_attempts = max(1, module.params.get("wait_timeout", 600) // delay)
+    waiter = get_waiter(client, waiter_names[status])
+    try:
+        waiter.wait(ProjectName=project_name, WaiterConfig={"Delay": delay, "MaxAttempts": max_attempts})
+    except WaiterError as e:
+        # A waiter error acceptor matches the code only; the "does not exist" message is checked here.
+        if status == ProjectStatus.DELETE_COMPLETED and _is_project_missing((e.last_response or {}).get("Error", {})):
+            return
+        if e.kwargs.get("reason") == "Max attempts exceeded":
+            module.fail_json(msg=f"Timeout waiting for Project {project_name} to reach {status.value}.")
+        current_status = (e.last_response or {}).get("ProjectStatus", "unknown")
+        module.fail_json(msg=f"Project {project_name} entered status {current_status} while waiting: {e}")
+
+
+def create_project(client, module) -> Tuple[bool, str]:
+    """Create a SageMaker Project and optionally wait until creation completes."""
+    project_name = module.params["project_name"]
+    if module.check_mode:
+        return True, f"Check mode: would have created Project {project_name}."
+
+    try:
+        client.create_project(**_build_project_params(module))
+    except is_boto3_error_code("ResourceLimitExceeded") as e:
+        module.fail_json_aws(e, msg=f"Cannot create Project {project_name}: the Project limit was exceeded.")
+    if module.params.get("wait", True):
+        wait_for_project_status(client, module, project_name, ProjectStatus.CREATE_COMPLETED)
+    return True, f"Project {project_name} created successfully."
+
+
+def update_project(client, module, properties_to_update: Dict[str, Any]) -> Tuple[bool, str]:
+    """Update mutable SageMaker Project settings and optionally wait until the update completes."""
+    project_name = module.params["project_name"]
+    if module.check_mode:
+        return True, f"Check mode: would have updated Project {project_name}."
+
+    try:
+        client.update_project(ProjectName=project_name, **properties_to_update)
+    except is_boto3_error_code("ConflictException") as e:
+        module.fail_json_aws(e, msg=f"Cannot update Project {project_name} because of a conflict.")
+    except is_boto3_error_code(["ResourceNotFound", "ValidationException"]) as e:
+        if _is_project_missing(e.response.get("Error", {})):
+            module.fail_json(msg=f"Project {project_name} does not exist; it was deleted before it could be updated.")
+        module.fail_json_aws(e, msg=f"Failed to update Project {project_name}.")
+    if module.params.get("wait", True):
+        wait_for_project_status(client, module, project_name, ProjectStatus.UPDATE_COMPLETED)
+    return True, f"Project {project_name} updated successfully."
+
+
+def delete_project(client, module) -> Tuple[bool, str]:
+    """Delete a SageMaker Project and optionally wait until it is gone."""
+    project_name = module.params["project_name"]
+    if module.check_mode:
+        return True, f"Check mode: would have deleted Project {project_name}."
+
+    try:
+        client.delete_project(ProjectName=project_name)
+    except is_boto3_error_code(["ResourceNotFound", "ValidationException"]) as e:
+        if not _is_project_missing(e.response.get("Error", {})):
+            module.fail_json_aws(e, msg=f"Failed to delete Project {project_name}.")
+        return False, f"Project {project_name} does not exist."
+    except is_boto3_error_code("ConflictException") as e:
+        module.fail_json_aws(e, msg=f"Cannot delete Project {project_name} because of a conflict.")
+    if module.params.get("wait", True):
+        wait_for_project_status(client, module, project_name, ProjectStatus.DELETE_COMPLETED)
+    return True, f"Project {project_name} deleted successfully."
 
 
 def _build_model_params(module) -> Dict[str, Any]:
