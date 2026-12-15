@@ -3,6 +3,16 @@
   amazon.aws.aws_caller_info:
   register: project_caller
 
+- name: Resolve IAM principal ARN for Service Catalog
+  ansible.builtin.set_fact:
+    project_principal_arn: >-
+      {{ project_caller.arn
+         | regex_replace(
+             '^arn:aws:sts::([0-9]+):assumed-role/([^/]+)/.*$',
+             'arn:aws:iam::\1:role/\2'
+           )
+      }}
+
 - name: Create S3 bucket for the product templates
   amazon.aws.s3_bucket:
     name: "{{ project_bucket_name }}"
@@ -27,7 +37,7 @@
     template_parameters:
       Prefix: "{{ project_name }}"
       BucketName: "{{ project_bucket_name }}"
-      PrincipalArn: "{{ project_caller.arn }}"
+      PrincipalArn: "{{ project_principal_arn }}"
       TemplateV1Key: "{{ project_template_v1_key }}"
       TemplateV2Key: "{{ project_template_v2_key }}"
   register: project_catalog
