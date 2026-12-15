@@ -4369,7 +4369,7 @@ def ensure_inference_component_model_specified(module) -> None:
         )
 
 
-def create_inference_component(client, module) -> Tuple[bool, str]:
+def create_inference_component(client, module) -> str:
     """
     Create a SageMaker inference component.
 
@@ -4378,11 +4378,11 @@ def create_inference_component(client, module) -> Tuple[bool, str]:
         module: The Ansible module instance.
 
     Returns:
-        A tuple of (changed, message).
+        The message describing what was done.
     """
     name = module.params["inference_component_name"]
     if module.check_mode:
-        return True, f"Check mode: would have created inference component {name}."
+        return f"Check mode: would have created inference component {name}."
     params = inference_component_params(module)
     params["InferenceComponentName"] = name
     params["EndpointName"] = module.params["endpoint_name"]
@@ -4391,10 +4391,10 @@ def create_inference_component(client, module) -> Tuple[bool, str]:
     if module.params.get("tags") is not None:
         params["Tags"] = ansible_dict_to_boto3_tag_list(module.params["tags"])
     client.create_inference_component(**params)
-    return True, f"Inference component {name} created successfully."
+    return f"Inference component {name} created successfully."
 
 
-def update_inference_component(client, module, properties_to_update: Dict[str, Any]) -> Tuple[bool, str]:
+def update_inference_component(client, module, properties_to_update: Dict[str, Any]) -> str:
     """
     Update a SageMaker inference component in place.
 
@@ -4404,13 +4404,13 @@ def update_inference_component(client, module, properties_to_update: Dict[str, A
         properties_to_update: The update_inference_component parameters that differ.
 
     Returns:
-        A tuple of (changed, message).
+        The message describing what was done.
     """
     name = module.params["inference_component_name"]
     if module.check_mode:
-        return True, f"Check mode: would have updated inference component {name}."
+        return f"Check mode: would have updated inference component {name}."
     client.update_inference_component(InferenceComponentName=name, **properties_to_update)
-    return True, f"Inference component {name} updated successfully."
+    return f"Inference component {name} updated successfully."
 
 
 def delete_inference_component(client, module) -> str:

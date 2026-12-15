@@ -518,12 +518,12 @@ def _absent(module, client, name: str, existing: Dict[str, Any]) -> None:
 def _present(module, client, name: str, existing: Dict[str, Any]) -> None:
     if not existing:
         ensure_inference_component_model_specified(module)
-        changed, msg = create_inference_component(client, module)
+        msg = create_inference_component(client, module)
         if module.check_mode:
-            module.exit_json(changed=changed, inference_component={}, msg=msg)
+            module.exit_json(changed=True, inference_component={}, msg=msg)
         if module.params["wait"]:
             wait_for_inference_component_status(client, module)
-        module.exit_json(changed=changed, inference_component=_inference_component_result(client, name), msg=msg)
+        module.exit_json(changed=True, inference_component=_inference_component_result(client, name), msg=msg)
 
     status = existing["InferenceComponentStatus"]
     if status in ("Creating", "Updating"):
@@ -539,8 +539,9 @@ def _present(module, client, name: str, existing: Dict[str, Any]) -> None:
     changed = False
     msg = f"Inference component {name} is already up to date."
     if properties_to_update:
-        changed, msg = update_inference_component(client, module, properties_to_update)
-        if changed and not module.check_mode and module.params["wait"]:
+        msg = update_inference_component(client, module, properties_to_update)
+        changed = True
+        if not module.check_mode and module.params["wait"]:
             wait_for_inference_component_status(client, module)
             ensure_inference_component_updated(client, module, existing)
     if reconcile_inference_component_tags(client, module, existing) and not changed:
