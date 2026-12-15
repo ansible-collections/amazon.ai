@@ -1,0 +1,23 @@
+---
+# sagemaker-core is only needed by the sagemaker_prebuilt_ecr_image lookup, so it is not part of
+# tests/integration/requirements.txt. Lookup plugins run in the controller's interpreter, which
+# ansible_python_interpreter does not affect, so unlike setup_botocore_pip this role cannot use a
+# throwaway virtualenv and installs straight into the controller's Python instead.
+- name: Install specific sagemaker-core version into the controller's Python
+  ansible.builtin.pip:
+    name:
+      - sagemaker-core{{ _sagemaker_core_comparison }}{{ _sagemaker_core_version }}
+      # sagemaker-core imports six at import time but does not declare it; it used to arrive
+      # transitively through python-dateutil < 3, which is no longer guaranteed.
+      - six
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    _sagemaker_core_version: "{{ sagemaker_core_version | default(default_sagemaker_core_version) }}"
+    _sagemaker_core_comparison: "{{ sagemaker_core_comparison | default('==') }}"
+  register: sagemaker_core_pip_install
+  notify:
+    - Delete temporary sagemaker-core installation
+
+- name: Record sagemaker-core installation details
+  ansible.builtin.set_fact:
+    sagemaker_core_installed_by_test: "{{ sagemaker_core_pip_install is changed }}"

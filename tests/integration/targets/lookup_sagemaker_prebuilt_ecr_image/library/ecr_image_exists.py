@@ -19,10 +19,10 @@ options:
     type: str
 author:
   - Domen Dobnikar (@domendobnikar)
-extends_documentation_fragment:
-  - amazon.aws.common.modules
-  - amazon.aws.region.modules
-  - amazon.aws.boto3
+requirements:
+  - python >= 3.10
+  - sagemaker-core >= 2.24.0
+  - boto3 >=1.43.90
 """
 
 RETURN = r"""

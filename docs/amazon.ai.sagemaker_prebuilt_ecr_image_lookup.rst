@@ -31,6 +31,7 @@ The below requirements are needed on the local Ansible controller node that exec
 
 - python >= 3.10
 - sagemaker-core >= 2.24.0
+- boto3 >= 1.43.90
 
 
 Parameters
@@ -256,6 +257,9 @@ Notes
 
 .. note::
    - No AWS API call is made and no IAM permissions are required; image URIs are resolved offline by the SageMaker Python SDK.
+   - ``sagemaker-core`` is not a dependency of the collection as a whole; it is only needed by this lookup and is not installed by ``pip install -r requirements.txt``.
+   - Lookup plugins run in the Python interpreter of the Ansible controller, so ``sagemaker-core`` must be installed there, for example with ``pip install 'sagemaker-core>=2.24.0' six``. Setting ``ansible_python_interpreter`` has no effect on lookups.
+   - ``sagemaker-core`` imports ``six`` but does not declare it as a dependency, so install ``six`` alongside it.
    - The image catalogue is the one bundled with the installed ``sagemaker-core`` package. Upgrade it to see newer images and regions.
    - The existence of an image in Amazon ECR is not verified.
 
