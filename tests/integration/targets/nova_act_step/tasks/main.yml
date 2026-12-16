@@ -1,0 +1,165 @@
+---
+- name: Amazon Nova Act step integration tests
+  module_defaults:
+    group/amazon.ai.aws:
+      access_key: "{{ aws_access_key }}"
+      secret_key: "{{ aws_secret_key }}"
+      session_token: "{{ security_token | default(omit) }}"
+      region: "{{ aws_region }}"
+    group/aws:
+      access_key: "{{ aws_access_key }}"
+      secret_key: "{{ aws_secret_key }}"
+      session_token: "{{ security_token | default(omit) }}"
+      region: "{{ aws_region }}"
+  vars:
+    ansible_python_interpreter: "{{ botocore_virtualenv_interpreter }}"
+  block:
+    # Setup
+
+    - name: Install Playwright into the test virtualenv
+      ansible.builtin.pip:
+        name: playwright
+        virtualenv: "{{ botocore_virtualenv }}"
+
+    - name: Install headless Chromium and its system dependencies
+      ansible.builtin.command:
+        argv:
+          - "{{ botocore_virtualenv_interpreter }}"
+          - -m
+          - playwright
+          - install
+          - --with-deps
+          - chromium
+      changed_when: true
+
+    - name: List Nova Act models
+      amazon.ai.nova_act_model_info:
+        client_compatibility_version: "{{ client_compatibility_version }}"
+      register: models_info
+
+    - name: Find active models compatible with the client
+      ansible.builtin.set_fact:
+        compatible_model_ids: >-
+          {{ models_info.models
+             | selectattr('model_lifecycle.status', 'eq', 'ACTIVE')
+             | map(attribute='model_id')
+             | select('in', models_info.compatibility_information.supported_model_ids)
+             | list }}
+
+    - name: Assert a compatible model is available
+      ansible.builtin.assert:
+        that: compatible_model_ids | length > 0
+        fail_msg: "No ACTIVE Nova Act model supports client compatibility version {{ client_compatibility_version }}."
+
+    - name: Select the first compatible model
+      ansible.builtin.set_fact:
+        nova_act_model_id: "{{ compatible_model_ids | first }}"
+
+    - name: Create workflow definition for step tests
+      amazon.ai.nova_act_workflow_definition:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+
+    - name: Create workflow run for step tests
+      amazon.ai.nova_act_workflow_run:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        model_id: "{{ nova_act_model_id }}"
+        client_info:
+          compatibility_version: "{{ client_compatibility_version }}"
+        wait: false
+      register: run_create
+
+    - name: Set workflow run ID fact
+      ansible.builtin.set_fact:
+        workflow_run_id: "{{ run_create.workflow_run.workflow_run_id }}"
+
+    - name: Create session for step tests
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        client_token: "{{ session_client_token }}"
+      register: session_create
+
+    - name: Create act and capture the first-step observation
+      ansible.builtin.command:
+        argv:
+          - "{{ botocore_virtualenv_interpreter }}"
+          - "{{ role_path }}/files/manage_act_step_fixture.py"
+          - --region
+          - "{{ aws_region }}"
+          - --workflow-definition-name
+          - "{{ workflow_definition_name }}"
+          - --workflow-run-id
+          - "{{ workflow_run_id }}"
+          - --session-id
+          - "{{ session_create.session.session_id }}"
+          - --task
+          - "{{ act_task }}"
+      environment:
+        AWS_ACCESS_KEY_ID: "{{ aws_access_key }}"
+        AWS_SECRET_ACCESS_KEY: "{{ aws_secret_key }}"
+        AWS_SESSION_TOKEN: "{{ security_token | default('') }}"
+      changed_when: true
+      no_log: true
+      register: fixture_output
+
+    - name: Set act fixture facts
+      ansible.builtin.set_fact:
+        act_id: "{{ (fixture_output.stdout | from_json).act_id }}"
+        first_call_results: "{{ (fixture_output.stdout | from_json).call_results }}"
+      no_log: true
+
+    # Invoke the first step: check mode / real. Never rerun: each invocation advances the act,
+    # and AWS does not document replay behaviour.
+
+    - name: Invoke the first step (check mode)
+      amazon.ai.nova_act_step:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_create.session.session_id }}"
+        act_id: "{{ act_id }}"
+        call_results: "{{ first_call_results }}"
+      check_mode: true
+      register: step_check
+
+    - name: Assert check mode would invoke a step
+      ansible.builtin.assert:
+        that:
+          - step_check.changed
+          - "step_check.msg is search('^Check mode: would have ')"
+          - step_check.calls == []
+          - step_check.step_id is none
+
+    - name: Invoke the first step
+      amazon.ai.nova_act_step:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_create.session.session_id }}"
+        act_id: "{{ act_id }}"
+        call_results: "{{ first_call_results }}"
+      register: step_invoke
+
+    - name: Assert the step was invoked
+      ansible.builtin.assert:
+        that:
+          - step_invoke.changed
+          - step_invoke.step_id is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+          - step_invoke.msg is search(step_invoke.step_id)
+          - step_invoke.calls is sequence
+          - step_invoke.calls | rejectattr('call_id', 'defined') | list == []
+          - step_invoke.calls | rejectattr('name', 'defined') | list == []
+          - step_invoke.calls | rejectattr('input', 'defined') | list == []
+
+  always:
+    - name: Delete Nova Act workflow run, if still present
+      amazon.ai.nova_act_workflow_run:
+        state: absent
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+      ignore_errors: true
+      when: workflow_run_id is defined
+
+    - name: Delete Nova Act workflow definition
+      amazon.ai.nova_act_workflow_definition:
+        state: absent
+        workflow_definition_name: "{{ workflow_definition_name }}"
+      ignore_errors: true

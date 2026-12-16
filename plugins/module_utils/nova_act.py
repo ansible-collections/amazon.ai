@@ -30,7 +30,7 @@ _WORKFLOW_RUN_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 _WORKFLOW_RUN_TERMINAL_STATUSES = frozenset({"SUCCEEDED", "FAILED", "TIMED_OUT"})
 _WORKFLOW_RUN_FAILURE_STATUSES = frozenset({"FAILED", "TIMED_OUT"})
-_SORT_ORDER_API_VALUES = {"ascending": "Ascending", "descending": "Descending"}
+SORT_ORDER_API_VALUES = {"ascending": "Ascending", "descending": "Descending"}
 
 
 def validate_workflow_definition_name(module: AnsibleAWSModule, workflow_definition_name: Optional[str]) -> None:
@@ -102,7 +102,7 @@ def list_workflow_definitions(
     sort_order: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     if sort_order is not None:
-        sort_order = _SORT_ORDER_API_VALUES[sort_order.lower()]
+        sort_order = SORT_ORDER_API_VALUES[sort_order.lower()]
     params = snake_dict_to_camel_dict(scrub_none_parameters({"sort_order": sort_order}))
     try:
         summaries = _list_workflow_definitions(client, **params)
@@ -265,7 +265,7 @@ def list_workflow_runs(
     sort_order: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     if sort_order is not None:
-        sort_order = _SORT_ORDER_API_VALUES[sort_order.lower()]
+        sort_order = SORT_ORDER_API_VALUES[sort_order.lower()]
     params = snake_dict_to_camel_dict(
         scrub_none_parameters({"workflow_definition_name": workflow_definition_name, "sort_order": sort_order})
     )
