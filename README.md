@@ -66,6 +66,7 @@ Name | Description
 Name | Description
 --- | ---
 [amazon.ai.sagemaker_endpoint_url](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.sagemaker_endpoint_url_lookup.rst)|Look up the invocation URL of a SageMaker endpoint
+[amazon.ai.sagemaker_prebuilt_ecr_image](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.sagemaker_prebuilt_ecr_image_lookup.rst)|Look up the ECR image URIs of prebuilt Amazon SageMaker AI containers
 
 ### Modules
 Name | Description
@@ -175,6 +176,14 @@ or:
 ```shell
 pip install boto3 botocore
 ```
+
+### Optional dependencies
+
+Some plugins need an extra Python package that is **not** part of `requirements.txt`. Install it only when you use the plugin:
+
+| Plugin | Package | Notes |
+| --- | --- | --- |
+| `amazon.ai.sagemaker_prebuilt_ecr_image` (lookup) | `sagemaker-core >= 2.24.0`, `six` | Requires Python 3.10 or greater. Lookup plugins run on the Ansible controller, so install it into the controller's Python: `pip install 'sagemaker-core>=2.24.0' six`. `sagemaker-core` imports `six` without declaring it as a dependency, so it has to be installed explicitly. |
 
 Refer to the following resources for more details:
 

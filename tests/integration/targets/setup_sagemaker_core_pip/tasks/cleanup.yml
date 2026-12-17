@@ -1,0 +1,9 @@
+---
+# Only remove what this role installed; an environment that already had the exact version keeps it.
+- name: Delete temporary sagemaker-core installation
+  ansible.builtin.pip:
+    name: sagemaker-core
+    state: absent
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  when: sagemaker_core_installed_by_test | default(false) | bool

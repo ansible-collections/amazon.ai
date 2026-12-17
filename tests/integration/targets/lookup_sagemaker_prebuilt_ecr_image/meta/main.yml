@@ -1,0 +1,3 @@
+---
+dependencies:
+  - role: setup_sagemaker_core_pip

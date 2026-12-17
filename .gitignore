@@ -140,6 +140,7 @@ dmypy.json
 
 # Integration tests
 tests/integration/inventory
+tests/integration/cloud-config-aws.ini
 
 # Ansible 
 .ansible/
