@@ -1,0 +1,280 @@
+---
+- name: Amazon Nova Act session integration tests
+  module_defaults:
+    group/amazon.ai.aws:
+      access_key: "{{ aws_access_key }}"
+      secret_key: "{{ aws_secret_key }}"
+      session_token: "{{ security_token | default(omit) }}"
+      region: "{{ aws_region }}"
+    group/aws:
+      access_key: "{{ aws_access_key }}"
+      secret_key: "{{ aws_secret_key }}"
+      session_token: "{{ security_token | default(omit) }}"
+      region: "{{ aws_region }}"
+  vars:
+    ansible_python_interpreter: "{{ botocore_virtualenv_interpreter }}"
+  block:
+    # Setup
+
+    - name: Create workflow definition for session tests
+      amazon.ai.nova_act_workflow_definition:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+      register: definition_create
+
+    - name: Create workflow run for session tests
+      amazon.ai.nova_act_workflow_run:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        model_id: "{{ nova_act_model_id }}"
+        client_info:
+          compatibility_version: 1
+        wait: false
+      register: run_create
+
+    - name: Assert workflow run is RUNNING
+      ansible.builtin.assert:
+        that:
+          - run_create.workflow_run.status == 'RUNNING'
+
+    - name: Set workflow run ID fact
+      ansible.builtin.set_fact:
+        workflow_run_id: "{{ run_create.workflow_run.workflow_run_id }}"
+
+    # Input validation
+
+    - name: Attempt to create a session with a too-short client_token
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        client_token: "abc"
+      register: session_short_token
+      ignore_errors: true
+
+    - name: Assert a too-short client_token fails
+      ansible.builtin.assert:
+        that:
+          - session_short_token is failed
+          - "'33-256 characters' in session_short_token.msg"
+
+    - name: Attempt to create a session with a malformed workflow run ID
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "not-a-uuid"
+        client_token: "{{ session_token_a }}"
+      register: session_malformed_run_id
+      ignore_errors: true
+
+    - name: Assert a malformed workflow run ID fails
+      ansible.builtin.assert:
+        that:
+          - session_malformed_run_id is failed
+          - "'workflow_run_id must be a UUID.' in session_malformed_run_id.msg"
+
+    - name: Attempt to create a session in a workflow run that does not exist
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ missing_workflow_run_id }}"
+        client_token: "{{ session_token_a }}"
+      register: session_missing_run
+      ignore_errors: true
+
+    - name: Assert creating a session in a missing workflow run fails
+      ansible.builtin.assert:
+        that:
+          - session_missing_run is failed
+          - "'does not exist' in session_missing_run.msg"
+
+    # Empty listing
+
+    - name: List sessions before any session exists
+      amazon.ai.nova_act_session_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+      register: sessions_empty
+
+    - name: Assert no sessions are listed
+      ansible.builtin.assert:
+        that:
+          - not sessions_empty.changed
+          - sessions_empty.sessions == []
+
+    # Create session A: check mode / real / rerun
+
+    - name: Create session A (check mode)
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        client_token: "{{ session_token_a }}"
+      check_mode: true
+      register: session_a_check
+
+    - name: Assert check mode would create a session
+      ansible.builtin.assert:
+        that:
+          - session_a_check.changed
+          - "session_a_check.msg is search('^Check mode: would have ')"
+          - session_a_check.session == {}
+
+    - name: List sessions after check mode
+      amazon.ai.nova_act_session_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+      register: sessions_after_check
+
+    - name: Assert check mode created no session
+      ansible.builtin.assert:
+        that:
+          - sessions_after_check.sessions == []
+
+    - name: Create session A
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        client_token: "{{ session_token_a }}"
+      register: session_a
+
+    - name: Assert session A was created
+      ansible.builtin.assert:
+        that:
+          - session_a.changed
+          - session_a.session.session_id is string
+          - session_a.session.workflow_definition_name == workflow_definition_name
+          - session_a.session.workflow_run_id == workflow_run_id
+
+    - name: Create session A again with the same client_token
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        client_token: "{{ session_token_a }}"
+      register: session_a_rerun
+
+    - name: Assert reusing the client_token is idempotent
+      ansible.builtin.assert:
+        that:
+          - not session_a_rerun.changed
+          - "'no changes needed' in session_a_rerun.msg"
+          - session_a_rerun.session.session_id == session_a.session.session_id
+
+    # Second session
+
+    - name: Create session B with a different client_token
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        client_token: "{{ session_token_b }}"
+      register: session_b
+
+    - name: Assert session B is a new session
+      ansible.builtin.assert:
+        that:
+          - session_b.changed
+          - session_b.session.session_id != session_a.session.session_id
+
+    # Info module
+
+    - name: List all sessions
+      amazon.ai.nova_act_session_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+      register: sessions_all
+
+    - name: List all sessions in ascending order
+      amazon.ai.nova_act_session_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        sort_order: "ascending"
+      register: sessions_ascending
+
+    - name: List all sessions in descending order
+      amazon.ai.nova_act_session_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        sort_order: "descending"
+      register: sessions_descending
+
+    - name: Assert both sessions are listed
+      vars:
+        expected_ids: "{{ [session_a.session.session_id, session_b.session.session_id] | sort }}"
+      ansible.builtin.assert:
+        that:
+          - not sessions_all.changed
+          - sessions_all.sessions | map(attribute='session_id') | sort == expected_ids
+          - sessions_ascending.sessions | map(attribute='session_id') | sort == expected_ids
+          - sessions_descending.sessions | map(attribute='session_id') | sort == expected_ids
+          - >-
+            sessions_descending.sessions | map(attribute='session_id') | list
+            == sessions_ascending.sessions | map(attribute='session_id') | list | reverse | list
+          - sessions_all.sessions | map(attribute='workflow_run_id') | unique == [workflow_run_id]
+
+    - name: Get session A by ID
+      amazon.ai.nova_act_session_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_a.session.session_id }}"
+      register: session_a_info
+
+    - name: Get a session ID that does not exist
+      amazon.ai.nova_act_session_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ missing_workflow_run_id }}"
+      register: session_missing_info
+
+    - name: Assert session_id filters the listing
+      ansible.builtin.assert:
+        that:
+          - session_a_info.sessions | length == 1
+          - session_a_info.sessions[0].session_id == session_a.session.session_id
+          - session_missing_info.sessions == []
+
+    - name: List sessions of a workflow run that does not exist
+      amazon.ai.nova_act_session_info:
+        workflow_definition_name: "{{ missing_workflow_definition_name }}"
+        workflow_run_id: "{{ missing_workflow_run_id }}"
+      register: sessions_missing_run
+
+    - name: Assert a missing workflow run lists no sessions
+      ansible.builtin.assert:
+        that:
+          - sessions_missing_run is not failed
+          - not sessions_missing_run.changed
+          - sessions_missing_run.sessions == []
+
+    # Ended workflow run
+
+    - name: Delete the workflow run
+      amazon.ai.nova_act_workflow_run:
+        state: absent
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        wait: true
+
+    - name: Attempt to create a session in the deleted workflow run
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        client_token: "{{ session_token_c }}"
+      register: session_ended_run
+      ignore_errors: true
+
+    - name: Assert creating a session in an ended workflow run fails
+      ansible.builtin.assert:
+        that:
+          - session_ended_run is failed
+          - >-
+            'does not exist' in session_ended_run.msg
+            or 'sessions can only be created in a RUNNING workflow run' in session_ended_run.msg
+
+  always:
+    - name: Delete Nova Act workflow run, if still present
+      amazon.ai.nova_act_workflow_run:
+        state: absent
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+      ignore_errors: true
+      when: workflow_run_id is defined
+
+    - name: Delete Nova Act workflow definition
+      amazon.ai.nova_act_workflow_definition:
+        state: absent
+        workflow_definition_name: "{{ workflow_definition_name }}"
+      ignore_errors: true
