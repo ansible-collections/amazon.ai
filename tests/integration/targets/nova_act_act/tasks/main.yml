@@ -1,0 +1,427 @@
+---
+- name: Amazon Nova Act act integration tests
+  module_defaults:
+    group/amazon.ai.aws:
+      access_key: "{{ aws_access_key }}"
+      secret_key: "{{ aws_secret_key }}"
+      session_token: "{{ security_token | default(omit) }}"
+      region: "{{ aws_region }}"
+    group/aws:
+      access_key: "{{ aws_access_key }}"
+      secret_key: "{{ aws_secret_key }}"
+      session_token: "{{ security_token | default(omit) }}"
+      region: "{{ aws_region }}"
+  vars:
+    ansible_python_interpreter: "{{ botocore_virtualenv_interpreter }}"
+  block:
+    # Setup
+
+    - name: Create workflow definition for act tests
+      amazon.ai.nova_act_workflow_definition:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+
+    - name: Create workflow run for act tests
+      amazon.ai.nova_act_workflow_run:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        model_id: "{{ nova_act_model_id }}"
+        client_info:
+          compatibility_version: 1
+        wait: false
+      register: run_create
+
+    - name: Assert workflow run is RUNNING
+      ansible.builtin.assert:
+        that:
+          - run_create.workflow_run.status == 'RUNNING'
+
+    - name: Set workflow run ID fact
+      ansible.builtin.set_fact:
+        workflow_run_id: "{{ run_create.workflow_run.workflow_run_id }}"
+
+    - name: Create session for act tests
+      amazon.ai.nova_act_session:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        client_token: "{{ session_token }}"
+      register: session_create
+
+    - name: Set session ID fact
+      ansible.builtin.set_fact:
+        session_id: "{{ session_create.session.session_id }}"
+
+    # Input validation
+
+    - name: Attempt to create an act with a too-short client_token
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "abc"
+        task: "{{ act_task }}"
+      register: act_short_token
+      ignore_errors: true
+
+    - name: Assert a too-short client_token fails
+      ansible.builtin.assert:
+        that:
+          - act_short_token is failed
+          - "'33-256 characters' in act_short_token.msg"
+
+    - name: Attempt to create an act with a malformed session ID
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "not-a-uuid"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+      register: act_malformed_session
+      ignore_errors: true
+
+    - name: Assert a malformed session ID fails
+      ansible.builtin.assert:
+        that:
+          - act_malformed_session is failed
+          - act_malformed_session.msg == "session_id must be a UUID."
+
+    - name: Attempt to set an error without a status
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+        error_message: "Something went wrong."
+      register: act_error_without_status
+      ignore_errors: true
+
+    - name: Assert an error without a status fails
+      ansible.builtin.assert:
+        that:
+          - act_error_without_status is failed
+          - "'missing parameter(s) required by' in act_error_without_status.msg"
+
+    - name: Attempt to create an act in a workflow run that does not exist
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ missing_workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+      register: act_missing_run
+      ignore_errors: true
+
+    - name: Assert a missing workflow run fails
+      ansible.builtin.assert:
+        that:
+          - act_missing_run is failed
+          - "'does not exist' in act_missing_run.msg"
+
+    - name: Attempt to create an act in a session that does not exist
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ missing_session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+      register: act_missing_session
+      ignore_errors: true
+
+    - name: Assert a missing session fails
+      ansible.builtin.assert:
+        that:
+          - act_missing_session is failed
+          - 'act_missing_session.msg.startswith("Failed to create act")'
+
+    - name: List acts before any act exists
+      amazon.ai.nova_act_act_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+      register: acts_empty
+
+    - name: Assert no acts are listed
+      ansible.builtin.assert:
+        that:
+          - acts_empty is not changed
+          - acts_empty.acts == []
+
+    # Create act A
+
+    - name: Create act A (check mode)
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+        tool_specs: "{{ act_tool_specs }}"
+      check_mode: true
+      register: act_a_check
+
+    - name: Assert act A would be created
+      ansible.builtin.assert:
+        that:
+          - act_a_check is changed
+          - 'act_a_check.msg.startswith("Check mode: would have ")'
+          - act_a_check.act == {}
+
+    - name: List acts after check mode
+      amazon.ai.nova_act_act_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+      register: acts_after_check
+
+    - name: Assert check mode created nothing
+      ansible.builtin.assert:
+        that:
+          - acts_after_check.acts == []
+
+    - name: Create act A
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+        tool_specs: "{{ act_tool_specs }}"
+      register: act_a
+
+    - name: Assert act A was created
+      ansible.builtin.assert:
+        that:
+          - act_a is changed
+          - act_a.msg == "Created act '" ~ act_a.act.act_id ~ "'."
+          - act_a.act.act_id is string
+          - act_a.act.status == 'PENDING_CLIENT_ACTION'
+          - act_a.act.session_id == session_id
+          - act_a.act.workflow_run_id == workflow_run_id
+          - act_a.act.workflow_definition_name == workflow_definition_name
+          - act_a.act.started_at is defined
+
+    - name: Create act A again
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+        tool_specs: "{{ act_tool_specs }}"
+      register: act_a_rerun
+
+    - name: Assert act A is unchanged
+      ansible.builtin.assert:
+        that:
+          - act_a_rerun is not changed
+          - act_a_rerun.act.act_id == act_a.act.act_id
+          - "'no changes needed' in act_a_rerun.msg"
+
+    - name: Attempt to change the task of act A
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "A different task."
+        tool_specs: "{{ act_tool_specs }}"
+      register: act_a_changed_task
+      ignore_errors: true
+
+    - name: Assert a changed task fails
+      ansible.builtin.assert:
+        that:
+          - act_a_changed_task is failed
+          - "'cannot be changed after creation' in act_a_changed_task.msg"
+
+    # Finish act A
+
+    - name: Set act A to SUCCEEDED (check mode)
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+        tool_specs: "{{ act_tool_specs }}"
+        status: SUCCEEDED
+      check_mode: true
+      register: act_a_succeed_check
+
+    - name: Assert act A would be set to SUCCEEDED
+      ansible.builtin.assert:
+        that:
+          - act_a_succeed_check is changed
+          - 'act_a_succeed_check.msg.startswith("Check mode: would have ")'
+
+    - name: Set act A to SUCCEEDED
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+        tool_specs: "{{ act_tool_specs }}"
+        status: SUCCEEDED
+      register: act_a_succeed
+
+    - name: Assert act A is SUCCEEDED
+      ansible.builtin.assert:
+        that:
+          - act_a_succeed is changed
+          - act_a_succeed.msg == "Set status of act '" ~ act_a.act.act_id ~ "' to SUCCEEDED."
+          - act_a_succeed.act.act_id == act_a.act.act_id
+          - act_a_succeed.act.status == 'SUCCEEDED'
+
+    - name: Set act A to SUCCEEDED again
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+        tool_specs: "{{ act_tool_specs }}"
+        status: SUCCEEDED
+      register: act_a_succeed_rerun
+
+    - name: Assert act A is unchanged
+      ansible.builtin.assert:
+        that:
+          - act_a_succeed_rerun is not changed
+          - "'no changes needed' in act_a_succeed_rerun.msg"
+          - act_a_succeed_rerun.act.status == 'SUCCEEDED'
+
+    - name: Get act A by ID
+      amazon.ai.nova_act_act_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        act_id: "{{ act_a.act.act_id }}"
+      register: act_a_info
+
+    - name: Assert act A is listed as SUCCEEDED
+      ansible.builtin.assert:
+        that:
+          - act_a_info is not changed
+          - act_a_info.acts | length == 1
+          - act_a_info.acts[0].act_id == act_a.act.act_id
+          - act_a_info.acts[0].status == 'SUCCEEDED'
+          - act_a_info.acts[0].ended_at is defined
+
+    - name: Attempt to set act A to FAILED
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_a }}"
+        task: "{{ act_task }}"
+        tool_specs: "{{ act_tool_specs }}"
+        status: FAILED
+      register: act_a_fail
+      ignore_errors: true
+
+    - name: Assert a finished act's status cannot be changed
+      ansible.builtin.assert:
+        that:
+          - act_a_fail is failed
+          - "'the status of a finished act cannot be changed' in act_a_fail.msg"
+
+    # Act B: create and fail in one task
+
+    - name: Create act B as FAILED
+      amazon.ai.nova_act_act:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        client_token: "{{ act_token_b }}"
+        task: "{{ act_task }}"
+        status: FAILED
+        error_message: "The product was not found."
+        error_type: ProductNotFound
+      register: act_b
+
+    - name: Assert act B was created as FAILED
+      ansible.builtin.assert:
+        that:
+          - act_b is changed
+          - act_b.msg == "Created act '" ~ act_b.act.act_id ~ "' and set its status to FAILED."
+          - act_b.act.act_id != act_a.act.act_id
+          - act_b.act.status == 'FAILED'
+
+    # Info module
+
+    - name: List acts by workflow definition
+      amazon.ai.nova_act_act_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+      register: acts_by_definition
+
+    - name: List acts by workflow run
+      amazon.ai.nova_act_act_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+      register: acts_by_run
+
+    - name: List acts by session, ascending
+      amazon.ai.nova_act_act_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        sort_order: ascending
+      register: acts_ascending
+
+    - name: List acts by session, descending
+      amazon.ai.nova_act_act_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        session_id: "{{ session_id }}"
+        sort_order: descending
+      register: acts_descending
+
+    - name: Assert both acts are listed
+      vars:
+        expected_ids: "{{ [act_a.act.act_id, act_b.act.act_id] | sort }}"
+      ansible.builtin.assert:
+        that:
+          - acts_by_definition is not changed
+          - acts_by_definition.acts | map(attribute='act_id') | sort == expected_ids
+          - acts_by_run.acts | map(attribute='act_id') | sort == expected_ids
+          - acts_ascending.acts | map(attribute='act_id') | sort == expected_ids
+          - acts_descending.acts | map(attribute='act_id') | sort == expected_ids
+          - >-
+            acts_descending.acts | map(attribute='act_id') | list
+            == acts_ascending.acts | map(attribute='act_id') | list | reverse | list
+
+    - name: Get an act that does not exist
+      amazon.ai.nova_act_act_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+        act_id: "{{ missing_act_id }}"
+      register: act_missing_info
+
+    - name: List acts in a workflow run that does not exist
+      amazon.ai.nova_act_act_info:
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ missing_workflow_run_id }}"
+      register: acts_missing_run
+
+    - name: Assert missing resources return empty lists
+      ansible.builtin.assert:
+        that:
+          - act_missing_info is not failed
+          - act_missing_info.acts == []
+          - acts_missing_run is not failed
+          - acts_missing_run.acts == []
+
+  always:
+    - name: Delete Nova Act workflow run, if still present
+      amazon.ai.nova_act_workflow_run:
+        state: absent
+        workflow_definition_name: "{{ workflow_definition_name }}"
+        workflow_run_id: "{{ workflow_run_id }}"
+      ignore_errors: true
+      when: workflow_run_id is defined
+
+    - name: Delete Nova Act workflow definition
+      amazon.ai.nova_act_workflow_definition:
+        state: absent
+        workflow_definition_name: "{{ workflow_definition_name }}"
+      ignore_errors: true

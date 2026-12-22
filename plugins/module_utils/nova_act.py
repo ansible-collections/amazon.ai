@@ -27,10 +27,13 @@ _CREATE_READ_POLL_INTERVAL = 2
 _CREATE_READ_TIMEOUT = 30
 _WORKFLOW_DEFINITION_NAME_PATTERN = re.compile(r"[a-zA-Z0-9_-]{1,40}")
 _WORKFLOW_RUN_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_CLIENT_TOKEN_PATTERN = re.compile(r"[a-zA-Z0-9](-*[a-zA-Z0-9]){0,256}")
+_CLIENT_TOKEN_MIN_LENGTH = 33
+_CLIENT_TOKEN_MAX_LENGTH = 256
 
 _WORKFLOW_RUN_TERMINAL_STATUSES = frozenset({"SUCCEEDED", "FAILED", "TIMED_OUT"})
 _WORKFLOW_RUN_FAILURE_STATUSES = frozenset({"FAILED", "TIMED_OUT"})
-_SORT_ORDER_API_VALUES = {"ascending": "Ascending", "descending": "Descending"}
+SORT_ORDER_API_VALUES = {"ascending": "Ascending", "descending": "Descending"}
 
 
 def validate_workflow_definition_name(module: AnsibleAWSModule, workflow_definition_name: Optional[str]) -> None:
@@ -45,6 +48,24 @@ def validate_workflow_definition_name(module: AnsibleAWSModule, workflow_definit
 def validate_workflow_run_id(module: AnsibleAWSModule, workflow_run_id: Optional[str]) -> None:
     if workflow_run_id is not None and not _WORKFLOW_RUN_ID_PATTERN.fullmatch(workflow_run_id):
         module.fail_json(msg="workflow_run_id must be a UUID.")
+
+
+def validate_uuid(module: AnsibleAWSModule, option_name: str, value: Optional[str]) -> None:
+    if value is not None and not _WORKFLOW_RUN_ID_PATTERN.fullmatch(value):
+        module.fail_json(msg=f"{option_name} must be a UUID.")
+
+
+def validate_client_token(module: AnsibleAWSModule, client_token: str) -> None:
+    if not (
+        _CLIENT_TOKEN_MIN_LENGTH <= len(client_token) <= _CLIENT_TOKEN_MAX_LENGTH
+        and _CLIENT_TOKEN_PATTERN.fullmatch(client_token)
+    ):
+        module.fail_json(
+            msg=(
+                f"client_token must be {_CLIENT_TOKEN_MIN_LENGTH}-{_CLIENT_TOKEN_MAX_LENGTH} characters long, "
+                "contain only letters, numbers, and hyphens, and start and end with a letter or number."
+            )
+        )
 
 
 def _validate_nova_act_botocore(module: AnsibleAWSModule) -> None:
@@ -102,7 +123,7 @@ def list_workflow_definitions(
     sort_order: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     if sort_order is not None:
-        sort_order = _SORT_ORDER_API_VALUES[sort_order.lower()]
+        sort_order = SORT_ORDER_API_VALUES[sort_order.lower()]
     params = snake_dict_to_camel_dict(scrub_none_parameters({"sort_order": sort_order}))
     try:
         summaries = _list_workflow_definitions(client, **params)
@@ -265,7 +286,7 @@ def list_workflow_runs(
     sort_order: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     if sort_order is not None:
-        sort_order = _SORT_ORDER_API_VALUES[sort_order.lower()]
+        sort_order = SORT_ORDER_API_VALUES[sort_order.lower()]
     params = snake_dict_to_camel_dict(
         scrub_none_parameters({"workflow_definition_name": workflow_definition_name, "sort_order": sort_order})
     )

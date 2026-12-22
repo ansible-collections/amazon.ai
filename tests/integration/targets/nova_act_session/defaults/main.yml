@@ -1,0 +1,7 @@
+workflow_definition_name: "nova-act-{{ tiny_prefix }}"
+missing_workflow_definition_name: "nova-act-{{ tiny_prefix }}-missing"
+missing_workflow_run_id: "00000000-0000-0000-0000-000000000000"
+nova_act_model_id: "nova-act-v1.0"
+session_token_a: "{{ (tiny_prefix ~ '-session-a') | ansible.builtin.to_uuid }}"
+session_token_b: "{{ (tiny_prefix ~ '-session-b') | ansible.builtin.to_uuid }}"
+session_token_c: "{{ (tiny_prefix ~ '-session-c') | ansible.builtin.to_uuid }}"
