@@ -69,6 +69,8 @@ Name | Description
 [amazon.ai.devopsguru_insight_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.devopsguru_insight_info_module.rst)|Fetch information about Amazon DevOps Guru insights
 [amazon.ai.devopsguru_resource_collection](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.devopsguru_resource_collection_module.rst)|Manage DevOps Guru resource collections
 [amazon.ai.devopsguru_resource_collection_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.devopsguru_resource_collection_info_module.rst)|Fetch information about Amazon DevOps Guru resource collection
+[amazon.ai.nova_act_act](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_act_module.rst)|Create Amazon Nova Act acts and report their outcome
+[amazon.ai.nova_act_act_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_act_info_module.rst)|Gather information about Amazon Nova Act acts
 [amazon.ai.nova_act_model_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_model_info_module.rst)|Gather information about Amazon Nova Act models
 [amazon.ai.nova_act_session](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_session_module.rst)|Create Amazon Nova Act sessions
 [amazon.ai.nova_act_session_info](https://github.com/ansible-collections/amazon.ai/blob/main/docs/amazon.ai.nova_act_session_info_module.rst)|Gather information about Amazon Nova Act sessions

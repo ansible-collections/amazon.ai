@@ -1,0 +1,20 @@
+workflow_definition_name: "nova-act-{{ tiny_prefix }}-act"
+missing_workflow_run_id: "00000000-0000-0000-0000-000000000000"
+missing_session_id: "00000000-0000-0000-0000-000000000000"
+missing_act_id: "00000000-0000-0000-0000-000000000000"
+nova_act_model_id: "nova-act-v1.0"
+session_token: "{{ (tiny_prefix ~ '-act-session') | ansible.builtin.to_uuid }}"
+act_token_a: "{{ (tiny_prefix ~ '-act-a') | ansible.builtin.to_uuid }}"
+act_token_b: "{{ (tiny_prefix ~ '-act-b') | ansible.builtin.to_uuid }}"
+act_task: "Look up the price of the blue widget."
+act_tool_specs:
+  - name: lookup_price
+    description: Look up the price of a product by name.
+    input_schema:
+      json:
+        type: object
+        properties:
+          productName:
+            type: string
+        required:
+          - productName

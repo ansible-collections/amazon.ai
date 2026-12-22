@@ -137,11 +137,11 @@ try:
 except ImportError:
     pass  # Handled by AnsibleAWSModule
 
-from ansible_collections.amazon.ai.plugins.module_utils._nova_act_session.common import validate_client_token
 from ansible_collections.amazon.ai.plugins.module_utils._nova_act_session.session import create_session
 from ansible_collections.amazon.ai.plugins.module_utils._nova_act_session.session import list_sessions
 from ansible_collections.amazon.ai.plugins.module_utils.modules import AnsibleAWSAIModule as AnsibleAWSModule
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import get_workflow_run
+from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_client_token
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_definition_name
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_run_id
 

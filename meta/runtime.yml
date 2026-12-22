@@ -11,6 +11,8 @@ action_groups:
     - devopsguru_insight_info
     - devopsguru_resource_collection
     - devopsguru_resource_collection_info
+    - nova_act_act
+    - nova_act_act_info
     - nova_act_model_info
     - nova_act_session
     - nova_act_session_info

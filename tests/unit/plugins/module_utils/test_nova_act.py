@@ -17,6 +17,8 @@ from ansible_collections.amazon.ai.plugins.module_utils.nova_act import delete_w
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import get_workflow_definition
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import list_workflow_definitions
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import list_workflow_runs
+from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_client_token
+from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_uuid
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_definition_name
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import validate_workflow_run_id
 from ansible_collections.amazon.ai.plugins.module_utils.nova_act import wait_for_workflow_definition_deleted
@@ -140,6 +142,36 @@ def test_validate_workflow_run_id_rejects_invalid(workflow_run_id):
     module = _module()
     with pytest.raises(FailJson):
         validate_workflow_run_id(module, workflow_run_id)
+
+
+@pytest.mark.parametrize("value", [None, RUN_ID])
+def test_validate_uuid_accepts_valid(value):
+    module = _module()
+    validate_uuid(module, "session_id", value)
+    module.fail_json.assert_not_called()
+
+
+@pytest.mark.parametrize("value", ["", "not-a-uuid", "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", RUN_ID[:-1]])
+def test_validate_uuid_rejects_invalid(value):
+    module = _module()
+    with pytest.raises(FailJson):
+        validate_uuid(module, "session_id", value)
+    assert module.fail_json.call_args.kwargs["msg"] == "session_id must be a UUID."
+
+
+@pytest.mark.parametrize("token", [RUN_ID, "a" * 33, "a" * 256, "a--b" + "c" * 30])
+def test_validate_client_token_accepts_valid(token):
+    module = _module()
+    validate_client_token(module, token)
+    module.fail_json.assert_not_called()
+
+
+@pytest.mark.parametrize("token", ["a" * 32, "a" * 257, "-" + "a" * 35, "a" * 35 + "-", "a" * 35 + "_", "abc"])
+def test_validate_client_token_rejects_invalid(token):
+    module = _module()
+    with pytest.raises(FailJson):
+        validate_client_token(module, token)
+    assert "33-256 characters" in module.fail_json.call_args.kwargs["msg"]
 
 
 def test_workflow_definition_normalizes_empty_description_and_key_prefix():
